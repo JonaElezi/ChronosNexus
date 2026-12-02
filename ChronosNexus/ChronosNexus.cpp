@@ -120,5 +120,76 @@ int main()
         cout << "No available route found!" << endl;
     }
 
+    cout << "\n===== TEST 2: SHORTEST DISTANCE =====\n";
+
+    RouteWeights distanceWeights;
+
+    distanceWeights.distance = 1.0;
+    distanceWeights.fuel = 0.0;
+    distanceWeights.time = 0.0;
+    distanceWeights.risk = 0.0;
+    distanceWeights.reliability = 0.0;
+
+    PathResult distanceResult = RoutePlanner::findOptimalRoute(
+        galaxy, 0, 2, distanceWeights);
+
+    if (distanceResult.found)
+    {
+        cout << "Optimal path: ";
+
+        const auto& planets = galaxy.getPlanets();
+
+        for (int i = 0; i < distanceResult.path.size(); i++)
+        {
+            cout << planets[distanceResult.path[i]].name;
+
+            if (i < distanceResult.path.size() - 1)
+                cout << " -> ";
+        }
+
+        cout << endl;
+        cout << "Total cost: " << distanceResult.totalCost << endl;
+        cout << "Total distance: " << distanceResult.totalDistance << endl;
+    }
+    else
+    {
+        cout << "No available route found!" << endl;
+    }
+
+    cout << "\n===== TEST 3: BLOCKED ROUTE =====\n";
+
+    galaxy.setRouteAvailability(2, false);
+
+    cout << "Direct route Earth -> Jupiter is blocked!"
+        << endl;
+
+    PathResult blockedResult = RoutePlanner::findOptimalRoute(
+        galaxy, 0, 2, distanceWeights);
+
+    if (blockedResult.found)
+    {
+        cout << "Alternative path: ";
+
+        const auto& planets = galaxy.getPlanets();
+
+        for (int i = 0; i < blockedResult.path.size(); i++)
+        {
+            cout << planets[blockedResult.path[i]].name;
+
+            if (i < blockedResult.path.size() - 1)
+                cout << " -> ";
+        }
+
+        cout << endl;
+        cout << "Total cost: " << blockedResult.totalCost << endl;
+        cout << "Total distance: " << blockedResult.totalDistance << endl;
+    }
+    else
+    {
+        cout << "No alternative route found!" << endl;
+    }
+
+    galaxy.setRouteAvailability(2, true);
+
     return 0;
 }

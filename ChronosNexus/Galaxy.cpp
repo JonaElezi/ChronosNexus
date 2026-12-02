@@ -82,3 +82,20 @@ Galaxy::getAdjacencyList() const
 {
     return adjacencyList;
 }
+
+bool Galaxy::setRouteAvailability(int routeId, bool available)
+{
+    for (auto& routes : adjacencyList)
+    {
+        for (auto& route : routes)
+        {
+            if (route.id == routeId)
+            {
+                route.available = available;
+                return true;
+            }
+        }
+    }
+
+    return false;
+}

@@ -14,6 +14,7 @@ public:
     void addPlanet(const Planet& planet);
 
     void addRoute(const Route& route);
+    bool setRouteAvailability(int routeId, bool available);
 
     void displayGalaxy() const;
 
