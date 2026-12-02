@@ -1,6 +1,7 @@
 #include <iostream>
 #include "Galaxy.h"
 #include "RoutePlanner.h"
+#include "ResourceAllocator.h"
 
 using namespace std;
 
@@ -28,6 +29,38 @@ int main()
     jupiter.id = 2;
     jupiter.name = "Jupiter";
     jupiter.population = 200000;
+
+
+    // Earth food resources
+    Resource earthFood;
+    earthFood.type = ResourceType::Food;
+    earthFood.quantity = 1000;
+    earthFood.minimumRequired = 400;
+    earthFood.storageCapacity = 2000;
+    earthFood.importance = 5;
+
+    earth.resources.push_back(earthFood);
+
+    // Mars food resources
+    Resource marsFood;
+    marsFood.type = ResourceType::Food;
+    marsFood.quantity = 100;
+    marsFood.minimumRequired = 500;
+    marsFood.storageCapacity = 1000;
+    marsFood.importance = 10;
+
+    mars.resources.push_back(marsFood);
+
+    // Jupiter food resources
+    Resource jupiterFood;
+    jupiterFood.type = ResourceType::Food;
+    jupiterFood.quantity = 200;
+    jupiterFood.minimumRequired = 400;
+    jupiterFood.storageCapacity = 1000;
+    jupiterFood.importance = 8;
+
+    jupiter.resources.push_back(jupiterFood);
+
 
     // Add planets
     galaxy.addPlanet(earth);
@@ -190,6 +223,39 @@ int main()
     }
 
     galaxy.setRouteAvailability(2, true);
+
+    cout << "\n===== RESOURCE ALLOCATION =====\n";
+
+    AllocationResult allocation =
+        ResourceAllocator::allocateResources(
+            galaxy,
+            ResourceType::Food,
+            distanceWeights);
+
+    const auto& allPlanets = galaxy.getPlanets();
+
+    for (const ResourceTransfer& transfer : allocation.transfers)
+    {
+        cout << "\nFrom: "
+            << allPlanets[transfer.sourcePlanet].name << endl;
+
+        cout << "To: "
+            << allPlanets[transfer.destinationPlanet].name << endl;
+
+        cout << "Resource: Food" << endl;
+        cout << "Amount: " << transfer.amount << endl;
+        cout << "Transport cost: "
+            << transfer.transportCost << endl;
+    }
+
+    cout << "\nTotal transferred: "
+        << allocation.totalTransferred << endl;
+
+    cout << "Total transport cost: "
+        << allocation.totalTransportCost << endl;
+
+    cout << "Remaining deficit: "
+        << allocation.remainingDeficit << endl;
 
     return 0;
 }

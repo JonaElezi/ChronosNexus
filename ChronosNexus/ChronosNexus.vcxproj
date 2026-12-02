@@ -141,12 +141,14 @@
   <ItemGroup>
     <ClCompile Include="ChronosNexus.cpp" />
     <ClCompile Include="Galaxy.cpp" />
+    <ClCompile Include="ResourceAllocator.cpp" />
     <ClCompile Include="RoutePlanner.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Galaxy.h" />
     <ClInclude Include="Planet.h" />
     <ClInclude Include="Resource.h" />
+    <ClInclude Include="ResourceAllocator.h" />
     <ClInclude Include="Route.h" />
     <ClInclude Include="RoutePlanner.h" />
   </ItemGroup>

@@ -17,4 +17,5 @@ struct Resource
     double consumptionRate = 0;
     double storageCapacity = 0;
     double importance = 1;
+    double minimumRequired = 0;
 };
