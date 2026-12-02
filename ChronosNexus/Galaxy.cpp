@@ -1,0 +1,73 @@
+#include "Galaxy.h"
+#include <iostream>
+#include <stdexcept>
+
+using namespace std;
+
+void Galaxy::addPlanet(const Planet& planet)
+{
+    if (planet.id != planets.size())
+    {
+        throw invalid_argument("Invalid planet ID");
+    }
+
+    planets.push_back(planet);
+    adjacencyList.emplace_back();
+}
+
+void Galaxy::addRoute(const Route& route)
+{
+    if (route.from >= 0 && route.from < planets.size() &&
+        route.to >= 0 && route.to < planets.size())
+    {
+        adjacencyList[route.from].push_back(route);
+    }
+    else
+    {
+        throw invalid_argument("Invalid route endpoints");
+    }
+}
+
+int Galaxy::getPlanetCount() const
+{
+    return static_cast<int>(planets.size());
+}
+
+int Galaxy::getRouteCount() const
+{
+    int count = 0;
+
+    for (const auto& routes : adjacencyList)
+    {
+        count += static_cast<int>(routes.size());
+    }
+
+    return count;
+}
+
+void Galaxy::displayGalaxy() const
+{
+    cout << "\n===== GALAXY INFORMATION =====\n";
+
+    cout << "Total planets: " << getPlanetCount() << endl;
+    cout << "Total routes: " << getRouteCount() << endl;
+
+    for (const Planet& planet : planets)
+    {
+        cout << "\nPlanet: " << planet.name << endl;
+        cout << "Population: " << planet.population << endl;
+
+        cout << "Connected routes:" << endl;
+
+        for (const Route& route : adjacencyList[planet.id])
+        {
+            cout << "  -> " << planets[route.to].name
+                << " | Distance: " << route.distance
+                << " | Fuel: " << route.fuelCost
+                << " | Risk: " << route.risk
+                << " | Available: "
+                << (route.available ? "Yes" : "No")
+                << endl;
+        }
+    }
+}
