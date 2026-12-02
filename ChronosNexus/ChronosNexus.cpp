@@ -1,5 +1,6 @@
 #include <iostream>
 #include "Galaxy.h"
+#include "RoutePlanner.h"
 
 using namespace std;
 
@@ -60,8 +61,64 @@ int main()
     galaxy.addRoute(route1);
     galaxy.addRoute(route2);
 
+    Route route3;
+    route3.id = 2;
+    route3.from = 0;
+    route3.to = 2;
+    route3.distance = 20;
+    route3.travelTime = 12;
+    route3.fuelCost = 30;
+    route3.risk = 0.90;
+    route3.capacity = 500;
+    route3.reliability = 0.60;
+
+    galaxy.addRoute(route3);
+
     // Display galaxy
     galaxy.displayGalaxy();
+
+    cout << "\n===== OPTIMAL ROUTE =====\n";
+
+    RouteWeights weights;
+
+    weights.distance = 1.0;
+    weights.fuel = 1.0;
+    weights.time = 1.0;
+    weights.risk = 100.0;
+    weights.reliability = 50.0;
+
+    PathResult result = RoutePlanner::findOptimalRoute(
+        galaxy, 0, 2, weights);
+
+    if (result.found)
+    {
+        cout << "Optimal path: ";
+
+        const auto& planets = galaxy.getPlanets();
+
+        for (int i = 0; i < result.path.size(); i++)
+        {
+            cout << planets[result.path[i]].name;
+
+            if (i < result.path.size() - 1)
+                cout << " -> ";
+        }
+
+        cout << endl;
+
+        cout << "Total cost: " << result.totalCost << endl;
+        cout << "Total distance: " << result.totalDistance << endl;
+        cout << "Total fuel: " << result.totalFuel << endl;
+        cout << "Total time: " << result.totalTime << endl;
+        cout << "Total risk: " << result.totalRisk << endl;
+        cout << "Reliability: " << result.totalReliability * 100
+            << "%" << endl;
+        cout << "Explored nodes: " << result.exploredNodes << endl;
+    }
+    else
+    {
+        cout << "No available route found!" << endl;
+    }
 
     return 0;
 }

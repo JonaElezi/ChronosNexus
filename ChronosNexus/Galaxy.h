@@ -20,4 +20,10 @@ public:
     int getPlanetCount() const;
 
     int getRouteCount() const;
+
+    const std::vector<Planet>& getPlanets() const;
+
+    const std::vector<std::vector<Route>>&
+        getAdjacencyList() const;
+
 };

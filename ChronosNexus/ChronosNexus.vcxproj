@@ -141,12 +141,14 @@
   <ItemGroup>
     <ClCompile Include="ChronosNexus.cpp" />
     <ClCompile Include="Galaxy.cpp" />
+    <ClCompile Include="RoutePlanner.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Galaxy.h" />
     <ClInclude Include="Planet.h" />
-    <ClInclude Include="Resources.h" />
+    <ClInclude Include="Resource.h" />
     <ClInclude Include="Route.h" />
+    <ClInclude Include="RoutePlanner.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

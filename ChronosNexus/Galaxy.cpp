@@ -71,3 +71,14 @@ void Galaxy::displayGalaxy() const
         }
     }
 }
+
+const std::vector<Planet>& Galaxy::getPlanets() const
+{
+    return planets;
+}
+
+const std::vector<std::vector<Route>>&
+Galaxy::getAdjacencyList() const
+{
+    return adjacencyList;
+}
