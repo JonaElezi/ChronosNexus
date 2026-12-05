@@ -141,6 +141,7 @@
   <ItemGroup>
     <ClCompile Include="ChronosNexus.cpp" />
     <ClCompile Include="ColonyOptimizer.cpp" />
+    <ClCompile Include="DatasetGenerator.cpp" />
     <ClCompile Include="EventManager.cpp" />
     <ClCompile Include="Galaxy.cpp" />
     <ClCompile Include="IncrementalReplanner.cpp" />
@@ -151,6 +152,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ColonyOptimizer.h" />
+    <ClInclude Include="DatasetGenerator.h" />
     <ClInclude Include="DynamicEvent.h" />
     <ClInclude Include="EventManager.h" />
     <ClInclude Include="Facility.h" />

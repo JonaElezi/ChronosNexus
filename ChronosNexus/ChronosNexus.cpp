@@ -7,6 +7,7 @@
 #include "EventManager.h"
 #include "IncrementalReplanner.h"
 #include "PerformanceBenchmark.h"
+#include "DatasetGenerator.h"
 
 using namespace std;
 
@@ -740,6 +741,119 @@ if (indexedStats.executionTime > 0)
         cout << "Test requires an available direct route "
             << "from Earth to Jupiter." << endl;
     }
+
+    // Test synthetic dataset generation
+    {
+        cout << "\n===== LARGE DATASET TEST =====\n";
+
+        DatasetConfig config =
+            DatasetGenerator::getConfiguration(
+                DatasetSize::Large
+            );
+
+        Galaxy generatedGalaxy =
+            DatasetGenerator::generateGalaxy(config);
+
+        cout << "Generated planets: "
+            << generatedGalaxy.getPlanetCount() << endl;
+
+        cout << "Generated routes: "
+            << generatedGalaxy.getRouteCount() << endl;
+
+        vector<RoutePlan> generatedPlans =
+            DatasetGenerator::generateRoutePlans(
+                generatedGalaxy,
+                config
+            );
+
+        cout << "Generated plans: "
+            << generatedPlans.size() << endl;
+
+        int successfulPlans = 0;
+
+        for (const RoutePlan& plan : generatedPlans)
+        {
+            if (plan.result.found)
+            {
+                successfulPlans++;
+            }
+        }
+
+        cout << "Successful plans: "
+            << successfulPlans << endl;
+
+        cout << "Failed plans: "
+            << generatedPlans.size() - successfulPlans
+            << endl;
+
+        bool validDataset =
+            generatedGalaxy.getPlanetCount() ==
+            config.planetCount &&
+            generatedGalaxy.getRouteCount() ==
+            config.routeCount &&
+            generatedPlans.size() ==
+            config.planCount &&
+            successfulPlans == config.planCount;
+
+        cout << "Dataset validation: "
+            << (validDataset ? "PASSED" : "FAILED")
+            << endl;
+
+        // Benchmark a dynamic event on the generated galaxy
+        if (validDataset)
+        {
+            const RoutePlan& selectedPlan =
+                generatedPlans.front();
+
+            if (!selectedPlan.result.routeIds.empty())
+            {
+                int blockedRouteId =
+                    selectedPlan.result.routeIds.front();
+
+                DynamicEvent testEvent;
+
+                testEvent.id = 100;
+                testEvent.eventTime = 10;
+
+                testEvent.type = EventType::RouteBlocked;
+                testEvent.routeId = blockedRouteId;
+
+                testEvent.description =
+                    "Synthetic dataset route blockage";
+
+                // Identify the endpoints of the blocked route
+                for (const auto& routes :
+                    generatedGalaxy.getAdjacencyList())
+                {
+                    for (const Route& route : routes)
+                    {
+                        if (route.id == blockedRouteId)
+                        {
+                            testEvent.sourcePlanet = route.from;
+                            testEvent.destinationPlanet = route.to;
+                            break;
+                        }
+                    }
+                }
+
+                cout << "\n===== LARGE DATASET BENCHMARK =====\n";
+
+                cout << "Blocked route ID: "
+                    << blockedRouteId << endl;
+
+                BenchmarkResult smallBenchmark =
+                    PerformanceBenchmark::runBenchmark(
+                        generatedGalaxy,
+                        generatedPlans,
+                        testEvent
+                    );
+
+                PerformanceBenchmark::displayResults(
+                    smallBenchmark
+                );
+            }
+        }
+}
 
     return 0;
 }
