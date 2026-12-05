@@ -140,12 +140,15 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="ChronosNexus.cpp" />
+    <ClCompile Include="ColonyOptimizer.cpp" />
     <ClCompile Include="Galaxy.cpp" />
     <ClCompile Include="MissionScheduler.cpp" />
     <ClCompile Include="ResourceAllocator.cpp" />
     <ClCompile Include="RoutePlanner.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="ColonyOptimizer.h" />
+    <ClInclude Include="Facility.h" />
     <ClInclude Include="Galaxy.h" />
     <ClInclude Include="Mission.h" />
     <ClInclude Include="MissionScheduler.h" />

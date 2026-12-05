@@ -3,6 +3,7 @@
 #include "RoutePlanner.h"
 #include "ResourceAllocator.h"
 #include "MissionScheduler.h"
+#include "ColonyOptimizer.h"
 
 using namespace std;
 
@@ -369,6 +370,109 @@ int main()
 
     cout << "Total mission cost: "
         << schedule.totalCost << endl;
+
+    // Create colony facilities
+    Facility solar;
+    solar.id = 0;
+    solar.name = "Solar Power Plant";
+    solar.type = FacilityType::EnergyPlant;
+    solar.constructionCost = 30;
+    solar.resourceImpact = 10;
+    solar.populationImpact = 5;
+    solar.energyImpact = 40;
+    solar.strategicValue = 6;
+    solar.constructionTime = 10;
+
+    Facility farm;
+    farm.id = 1;
+    farm.name = "Farm";
+    farm.type = FacilityType::Farm;
+    farm.constructionCost = 20;
+    farm.resourceImpact = 30;
+    farm.populationImpact = 15;
+    farm.energyImpact = 0;
+    farm.strategicValue = 6;
+    farm.constructionTime = 10;
+
+    Facility research;
+    research.id = 2;
+    research.name = "Research Station";
+    research.type = FacilityType::ResearchStation;
+    research.constructionCost = 40;
+    research.resourceImpact = 20;
+    research.populationImpact = 10;
+    research.energyImpact = 10;
+    research.strategicValue = 52;
+    research.constructionTime = 20;
+
+    Facility hospital;
+    hospital.id = 3;
+    hospital.name = "Hospital";
+    hospital.type = FacilityType::Hospital;
+    hospital.constructionCost = 50;
+    hospital.resourceImpact = 10;
+    hospital.populationImpact = 60;
+    hospital.energyImpact = 0;
+    hospital.strategicValue = 32;
+    hospital.constructionTime = 20;
+
+    Facility mining;
+    mining.id = 4;
+    mining.name = "Mining Facility";
+    mining.type = FacilityType::MiningFacility;
+    mining.constructionCost = 25;
+    mining.resourceImpact = 35;
+    mining.populationImpact = 5;
+    mining.energyImpact = -5;
+    mining.strategicValue = 11;
+    mining.constructionTime = 10;
+
+    vector<Facility> facilities = {
+        solar, farm, research, hospital, mining
+    };
+
+    cout << "\n===== COLONY DEVELOPMENT =====\n";
+
+    int colonyBudget = 100;
+
+    DevelopmentWeights developmentWeights;
+
+    DevelopmentResult development =
+        ColonyOptimizer::optimizeDevelopment(
+            facilities,
+            colonyBudget,
+            developmentWeights);
+
+    cout << "Available budget: "
+        << colonyBudget << endl;
+
+    cout << "\nSelected facilities:\n";
+
+    for (const Facility& facility :
+        development.selectedFacilities)
+    {
+        cout << "\nFacility: "
+            << facility.name << endl;
+
+        cout << "Construction cost: "
+            << facility.constructionCost << endl;
+
+        cout << "Benefit: "
+            << ColonyOptimizer::calculateBenefit(
+                facility, developmentWeights) << endl;
+    }
+
+    cout << "\nTotal construction cost: "
+        << development.totalCost << endl;
+
+    cout << "Maximum benefit: "
+        << development.totalBenefit << endl;
+
+    cout << "Remaining budget: "
+        << development.remainingBudget << endl;
+
+    cout << "Total construction time: "
+        << development.totalConstructionTime << endl;
 
     return 0;
 }
