@@ -1,5 +1,7 @@
 #include "PerformanceBenchmark.h"
 #include "EventManager.h"
+#include "AdvancedRoutePlanner.h"
+
 #include <iostream>
 #include <chrono>
 #include <cmath>
@@ -7,7 +9,7 @@
 
 using namespace std;
 
-// Compare the performance of three replanning strategies
+// Compare four replanning strategies
 BenchmarkResult PerformanceBenchmark::runBenchmark(
     const Galaxy& galaxy,
     const vector<RoutePlan>& initialPlans,
@@ -34,10 +36,11 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
     vector<RoutePlan> fullPlans = initialPlans;
     vector<RoutePlan> selectivePlans = initialPlans;
     vector<RoutePlan> indexedPlans = initialPlans;
+    vector<RoutePlan> hybridPlans = initialPlans;
 
     IncrementalReplanner indexedReplanner;
 
-    // Measure reverse index construction time
+    // Measure route index construction
     auto indexStart = chrono::steady_clock::now();
 
     indexedReplanner.buildIndex(indexedPlans);
@@ -47,6 +50,28 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
     result.indexBuildTime =
         chrono::duration<double, milli>(
             indexEnd - indexStart).count();
+
+    // Copy the initial index for the hybrid strategy
+    IncrementalReplanner hybridReplanner =
+        indexedReplanner;
+
+    AdvancedRoutePlanner advancedPlanner;
+
+    // Construct the reverse graph once
+    auto reverseStart = chrono::steady_clock::now();
+
+    if (benchmarkGalaxy.getPlanetCount() >= 500)
+    {
+        advancedPlanner.buildReverseGraph(
+            benchmarkGalaxy
+        );
+    }
+
+    auto reverseEnd = chrono::steady_clock::now();
+
+    result.reverseGraphBuildTime =
+        chrono::duration<double, milli>(
+            reverseEnd - reverseStart).count();
 
     // Strategy 1: Full replanning
     auto fullStart = chrono::steady_clock::now();
@@ -92,12 +117,29 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
     result.affectedPlans =
         indexedStats.affectedPlans;
 
+    // Strategy 4: Hybrid adaptive indexed replanning
+    ReplanningStatistics hybridStats =
+        hybridReplanner.replanIndexedRoutes(
+            benchmarkGalaxy,
+            hybridPlans,
+            event,
+            &advancedPlanner
+        );
+
+    result.hybridReplanningTime =
+        hybridStats.executionTime;
+
     // Verify correctness against full replanning
     result.resultsMatch =
         compareResults(fullPlans, selectivePlans) &&
         compareResults(fullPlans, indexedPlans);
 
-    // Calculate speedup ratios
+    result.hybridResultsMatch =
+        compareResults(fullPlans, hybridPlans) &&
+        hybridStats.affectedPlans ==
+        indexedStats.affectedPlans;
+
+    // Calculate indexed speedup ratios
     if (result.indexedReplanningTime > 0)
     {
         result.speedupVsFull =
@@ -109,10 +151,22 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
             result.indexedReplanningTime;
     }
 
+    // Calculate hybrid speedup ratios
+    if (result.hybridReplanningTime > 0)
+    {
+        result.hybridSpeedupVsFull =
+            result.fullReplanningTime /
+            result.hybridReplanningTime;
+
+        result.hybridSpeedupVsIndexed =
+            result.indexedReplanningTime /
+            result.hybridReplanningTime;
+    }
+
     return result;
 }
 
-// Verify that algorithms produce equivalent optimal costs
+// Verify equivalent optimal costs
 bool PerformanceBenchmark::compareResults(
     const vector<RoutePlan>& first,
     const vector<RoutePlan>& second)
@@ -174,12 +228,24 @@ void PerformanceBenchmark::displayResults(
     cout << "Indexed replanning: "
         << result.indexedReplanningTime << " ms" << endl;
 
-    cout << "Index construction: "
+    cout << "Hybrid replanning: "
+        << result.hybridReplanningTime << " ms" << endl;
+
+    cout << "\nIndex construction: "
         << result.indexBuildTime << " ms" << endl;
+
+    cout << "Reverse graph construction: "
+        << result.reverseGraphBuildTime << " ms" << endl;
 
     cout << "Indexed total with construction: "
         << result.indexBuildTime +
         result.indexedReplanningTime
+        << " ms" << endl;
+
+    cout << "Hybrid total with construction: "
+        << result.indexBuildTime +
+        result.reverseGraphBuildTime +
+        result.hybridReplanningTime
         << " ms" << endl;
 
     cout << "\nSpeedup vs Full: "
@@ -188,8 +254,18 @@ void PerformanceBenchmark::displayResults(
     cout << "Speedup vs Selective: "
         << result.speedupVsSelective << "x" << endl;
 
-    cout << "Results match: "
+    cout << "\nHybrid speedup vs Full: "
+        << result.hybridSpeedupVsFull << "x" << endl;
+
+    cout << "Hybrid speedup vs Indexed: "
+        << result.hybridSpeedupVsIndexed << "x" << endl;
+
+    cout << "\nResults match: "
         << (result.resultsMatch ? "YES" : "NO")
+        << endl;
+
+    cout << "Hybrid results match: "
+        << (result.hybridResultsMatch ? "YES" : "NO")
         << endl;
 
     cout << defaultfloat << setprecision(6);

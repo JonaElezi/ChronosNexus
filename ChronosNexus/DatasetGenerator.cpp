@@ -1,5 +1,6 @@
 #include "DatasetGenerator.h"
 #include "RoutePlanner.h"
+#include "AdvancedRoutePlanner.h"
 
 #include <random>
 #include <string>
@@ -234,6 +235,15 @@ vector<RoutePlan> DatasetGenerator::generateRoutePlans(
 
     plans.reserve(config.planCount);
 
+    // Initialize the optimized route planner
+    AdvancedRoutePlanner advancedPlanner;
+
+    // Build the reverse index once for all route searches
+    if (galaxy.getPlanetCount() >= 500)
+    {
+        advancedPlanner.buildReverseGraph(galaxy);
+    }
+
     // Separate random sequence for route plans
     mt19937 generator(config.seed + 1);
 
@@ -276,8 +286,8 @@ vector<RoutePlan> DatasetGenerator::generateRoutePlans(
         plan.weights.reliability =
             weightDist(generator);
 
-        // Calculate the initial optimal route
-        plan.result = RoutePlanner::findOptimalRoute(
+        // Calculate the initial route using adaptive optimization
+        plan.result = advancedPlanner.findAdaptiveRoute(
             galaxy,
             plan.source,
             plan.destination,

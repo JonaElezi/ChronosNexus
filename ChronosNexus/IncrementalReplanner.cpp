@@ -129,7 +129,8 @@ ReplanningStatistics
 IncrementalReplanner::replanIndexedRoutes(
     const Galaxy& galaxy,
     vector<RoutePlan>& plans,
-    const DynamicEvent& event)
+    const DynamicEvent& event,
+    const AdvancedRoutePlanner* advancedPlanner)
 {
     auto start = chrono::steady_clock::now();
 
@@ -160,15 +161,28 @@ IncrementalReplanner::replanIndexedRoutes(
 
                 // Remove the previous path from the index
                 removePlan(index, plan.result);
-
-                // Calculate the new optimal route
-                plan.result =
-                    RoutePlanner::findOptimalRoute(
-                        galaxy,
-                        plan.source,
-                        plan.destination,
-                        plan.weights
-                    );
+                // Use adaptive optimization when available
+                if (advancedPlanner != nullptr)
+                {
+                    plan.result =
+                        advancedPlanner->findAdaptiveRoute(
+                            galaxy,
+                            plan.source,
+                            plan.destination,
+                            plan.weights
+                        );
+                }
+                else
+                {
+                    // Preserve standard Dijkstra for comparison
+                    plan.result =
+                        RoutePlanner::findOptimalRoute(
+                            galaxy,
+                            plan.source,
+                            plan.destination,
+                            plan.weights
+                        );
+                }
 
                 if (plan.result.found)
                 {

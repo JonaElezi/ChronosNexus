@@ -7,6 +7,7 @@
 #include "Galaxy.h"
 #include "RoutePlanner.h"
 #include "DynamicEvent.h"
+#include "AdvancedRoutePlanner.h"
 
 struct RoutePlan
 {
@@ -75,6 +76,7 @@ public:
     ReplanningStatistics replanIndexedRoutes(
         const Galaxy& galaxy,
         std::vector<RoutePlan>& plans,
-        const DynamicEvent& event
+        const DynamicEvent& event,
+        const AdvancedRoutePlanner* advancedPlanner = nullptr
     );
 };

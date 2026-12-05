@@ -8,6 +8,10 @@
 #include "IncrementalReplanner.h"
 #include "PerformanceBenchmark.h"
 #include "DatasetGenerator.h"
+#include "AdvancedRoutePlanner.h"
+#include <chrono>
+#include <cmath>
+#include "RoutePlannerTests.h"
 
 using namespace std;
 
@@ -799,6 +803,153 @@ if (indexedStats.executionTime > 0)
             << (validDataset ? "PASSED" : "FAILED")
             << endl;
 
+        // Compare standard and bidirectional Dijkstra
+        if (validDataset)
+        {
+            cout << "\n===== ADVANCED ROUTE PLANNER TEST =====\n";
+
+            AdvancedRoutePlanner advancedPlanner;
+
+            // Measure reverse graph construction
+            auto indexStart = std::chrono::steady_clock::now();
+
+            advancedPlanner.buildReverseGraph(generatedGalaxy);
+
+            auto indexEnd = std::chrono::steady_clock::now();
+
+            double indexTime =
+                std::chrono::duration<double, std::milli>(
+                    indexEnd - indexStart
+                ).count();
+
+            int testedPlans = 0;
+            int matchingResults = 0;
+
+            long long standardNodes = 0;
+            long long bidirectionalNodes = 0;
+
+            double standardTime = 0;
+            double bidirectionalTime = 0;
+
+            // Test the first 100 route plans
+            for (const RoutePlan& plan : generatedPlans)
+            {
+                if (testedPlans >= 100)
+                    break;
+
+                // Standard Dijkstra
+                auto start = std::chrono::steady_clock::now();
+
+                PathResult standardResult =
+                    RoutePlanner::findOptimalRoute(
+                        generatedGalaxy,
+                        plan.source,
+                        plan.destination,
+                        plan.weights
+                    );
+
+                auto end = std::chrono::steady_clock::now();
+
+                standardTime +=
+                    std::chrono::duration<double, std::milli>(
+                        end - start
+                    ).count();
+
+                // Bidirectional Dijkstra
+                start = std::chrono::steady_clock::now();
+
+                PathResult advancedResult =
+                    advancedPlanner.findBidirectionalRoute(
+                        generatedGalaxy,
+                        plan.source,
+                        plan.destination,
+                        plan.weights
+                    );
+
+                end = std::chrono::steady_clock::now();
+
+                bidirectionalTime +=
+                    std::chrono::duration<double, std::milli>(
+                        end - start
+                    ).count();
+
+                standardNodes += standardResult.exploredNodes;
+                bidirectionalNodes += advancedResult.exploredNodes;
+
+                // Verify equivalent optimal costs
+                bool match =
+                    standardResult.found == advancedResult.found;
+
+                if (match && standardResult.found)
+                {
+                    double tolerance =
+                        1e-9 * (1.0 + std::fabs(
+                            standardResult.totalCost
+                        ));
+
+                    match =
+                        std::isfinite(standardResult.totalCost) &&
+                        std::isfinite(advancedResult.totalCost) &&
+                        std::fabs(
+                            standardResult.totalCost -
+                            advancedResult.totalCost
+                        ) <= tolerance;
+                }
+
+                if (match)
+                    matchingResults++;
+
+                testedPlans++;
+            }
+
+            cout << "Tested plans: "
+                << testedPlans << endl;
+
+            cout << "Matching results: "
+                << matchingResults << endl;
+
+            cout << "Mismatched results: "
+                << testedPlans - matchingResults << endl;
+
+            cout << "\nStandard Dijkstra time: "
+                << standardTime << " ms" << endl;
+
+            cout << "Bidirectional Dijkstra time: "
+                << bidirectionalTime << " ms" << endl;
+
+            cout << "Reverse graph construction: "
+                << indexTime << " ms" << endl;
+
+            cout << "\nStandard explored nodes: "
+                << standardNodes << endl;
+
+            cout << "Bidirectional explored nodes: "
+                << bidirectionalNodes << endl;
+
+            if (bidirectionalTime > 0)
+            {
+                cout << "Search speedup: "
+                    << standardTime / bidirectionalTime
+                    << "x" << endl;
+            }
+
+            if (standardNodes > 0)
+            {
+                cout << "Node exploration reduction: "
+                    << 100.0 *
+                    (1.0 - static_cast<double>(
+                        bidirectionalNodes
+                        ) / standardNodes)
+                    << "%" << endl;
+            }
+
+            cout << "Correctness validation: "
+                << (testedPlans > 0 &&
+                    matchingResults == testedPlans
+                    ? "PASSED" : "FAILED")
+                << endl;
+        }
+
         // Benchmark a dynamic event on the generated galaxy
         if (validDataset)
         {
@@ -853,7 +1004,10 @@ if (indexedStats.executionTime > 0)
                 );
             }
         }
-}
+} 
+
+// Execute route planner correctness tests
+RoutePlannerTests::runAllTests();
 
     return 0;
 }

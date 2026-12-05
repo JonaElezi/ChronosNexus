@@ -16,6 +16,15 @@ struct BenchmarkResult
 
     double indexBuildTime = 0;
 
+    // Hybrid optimization statistics
+    double hybridReplanningTime = 0;
+    double reverseGraphBuildTime = 0;
+
+    double hybridSpeedupVsFull = 0;
+    double hybridSpeedupVsIndexed = 0;
+
+    bool hybridResultsMatch = false;
+
     double speedupVsFull = 0;
     double speedupVsSelective = 0;
 

@@ -139,6 +139,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="AdvancedRoutePlanner.cpp" />
     <ClCompile Include="ChronosNexus.cpp" />
     <ClCompile Include="ColonyOptimizer.cpp" />
     <ClCompile Include="DatasetGenerator.cpp" />
@@ -149,8 +150,10 @@
     <ClCompile Include="PerformanceBenchmark.cpp" />
     <ClCompile Include="ResourceAllocator.cpp" />
     <ClCompile Include="RoutePlanner.cpp" />
+    <ClCompile Include="RoutePlannerTests.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AdvancedRoutePlanner.h" />
     <ClInclude Include="ColonyOptimizer.h" />
     <ClInclude Include="DatasetGenerator.h" />
     <ClInclude Include="DynamicEvent.h" />
@@ -166,6 +169,7 @@
     <ClInclude Include="ResourceAllocator.h" />
     <ClInclude Include="Route.h" />
     <ClInclude Include="RoutePlanner.h" />
+    <ClInclude Include="RoutePlannerTests.h" />
     <ClInclude Include="Spacecraft.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
