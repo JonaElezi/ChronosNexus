@@ -37,6 +37,21 @@ PathResult RoutePlanner::findOptimalRoute(
         greater<pair<double, int>>
     > pq;
 
+    // Validate optimization weights
+    if (!std::isfinite(weights.distance) ||
+        !std::isfinite(weights.fuel) ||
+        !std::isfinite(weights.time) ||
+        !std::isfinite(weights.risk) ||
+        !std::isfinite(weights.reliability) ||
+        weights.distance < 0 ||
+        weights.fuel < 0 ||
+        weights.time < 0 ||
+        weights.risk < 0 ||
+        weights.reliability < 0)
+    {
+        return result;
+    }
+
     dist[source] = 0;
     pq.push({ 0, source });
 
@@ -57,11 +72,22 @@ PathResult RoutePlanner::findOptimalRoute(
 
         for (const Route& route : graph[u])
         {
+            // Skip unavailable or invalid routes
             if (!route.available ||
-                route.reliability <= 0)
+                !std::isfinite(route.reliability) ||
+                route.reliability <= 0.0 ||
+                route.reliability > 1.0)
+            {
                 continue;
+            }
 
             int v = route.to;
+
+            // Validate destination index
+            if (v < 0 || v >= n)
+            {
+                continue;
+            }
 
             double cost =
                 weights.distance * route.distance +
@@ -70,6 +96,12 @@ PathResult RoutePlanner::findOptimalRoute(
                 weights.risk * route.risk +
                 weights.reliability *
                 (-log(route.reliability));
+
+            // Dijkstra requires finite, non-negative costs
+            if (!std::isfinite(cost) || cost < 0.0)
+            {
+                continue;
+            }
 
             double newCost = dist[u] + cost;
 

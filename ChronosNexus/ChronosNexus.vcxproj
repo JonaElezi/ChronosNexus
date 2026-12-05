@@ -141,17 +141,24 @@
   <ItemGroup>
     <ClCompile Include="ChronosNexus.cpp" />
     <ClCompile Include="ColonyOptimizer.cpp" />
+    <ClCompile Include="EventManager.cpp" />
     <ClCompile Include="Galaxy.cpp" />
+    <ClCompile Include="IncrementalReplanner.cpp" />
     <ClCompile Include="MissionScheduler.cpp" />
+    <ClCompile Include="PerformanceBenchmark.cpp" />
     <ClCompile Include="ResourceAllocator.cpp" />
     <ClCompile Include="RoutePlanner.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ColonyOptimizer.h" />
+    <ClInclude Include="DynamicEvent.h" />
+    <ClInclude Include="EventManager.h" />
     <ClInclude Include="Facility.h" />
     <ClInclude Include="Galaxy.h" />
+    <ClInclude Include="IncrementalReplanner.h" />
     <ClInclude Include="Mission.h" />
     <ClInclude Include="MissionScheduler.h" />
+    <ClInclude Include="PerformanceBenchmark.h" />
     <ClInclude Include="Planet.h" />
     <ClInclude Include="Resource.h" />
     <ClInclude Include="ResourceAllocator.h" />

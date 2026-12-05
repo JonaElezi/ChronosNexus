@@ -4,6 +4,9 @@
 #include "ResourceAllocator.h"
 #include "MissionScheduler.h"
 #include "ColonyOptimizer.h"
+#include "EventManager.h"
+#include "IncrementalReplanner.h"
+#include "PerformanceBenchmark.h"
 
 using namespace std;
 
@@ -473,6 +476,270 @@ int main()
 
     cout << "Total construction time: "
         << development.totalConstructionTime << endl;
+
+    cout << "\n===== INCREMENTAL RE-PLANNING =====\n";
+
+    // Use a separate galaxy for testing
+    Galaxy eventGalaxy = galaxy;
+
+    // Optimize routes based on distance
+    RouteWeights eventWeights;
+
+    eventWeights.distance = 1.0;
+    eventWeights.fuel = 0;
+    eventWeights.time = 0;
+    eventWeights.risk = 0;
+    eventWeights.reliability = 0;
+
+    // Create three route plans
+    vector<RoutePlan> routePlans;
+
+    RoutePlan plan1;
+    plan1.id = 1;
+    plan1.source = 0;
+    plan1.destination = 2;
+    plan1.weights = eventWeights;
+
+    RoutePlan plan2;
+    plan2.id = 2;
+    plan2.source = 0;
+    plan2.destination = 1;
+    plan2.weights = eventWeights;
+
+    RoutePlan plan3;
+    plan3.id = 3;
+    plan3.source = 1;
+    plan3.destination = 2;
+    plan3.weights = eventWeights;
+
+    routePlans.push_back(plan1);
+    routePlans.push_back(plan2);
+    routePlans.push_back(plan3);
+
+    // Calculate initial routes
+    for (RoutePlan& plan : routePlans)
+    {
+        plan.result = RoutePlanner::findOptimalRoute(
+            eventGalaxy,
+            plan.source,
+            plan.destination,
+            plan.weights
+        );
+    }
+
+    if (routePlans[0].result.found &&
+        routePlans[0].result.routeIds.size() == 1)
+    {
+        DynamicEvent blockedEvent;
+
+        blockedEvent.id = 1;
+        blockedEvent.type = EventType::RouteBlocked;
+        blockedEvent.eventTime = 5;
+        blockedEvent.severity = 1.0;
+
+        blockedEvent.sourcePlanet = 0;
+        blockedEvent.destinationPlanet = 2;
+
+        blockedEvent.routeId =
+            routePlans[0].result.routeIds[0];
+
+        blockedEvent.description =
+            "Direct route Earth to Jupiter is blocked";
+
+        // Create an independent copy for indexed replanning
+        vector<RoutePlan> indexedPlans = routePlans;
+
+        // Initialize the reverse route index
+        IncrementalReplanner indexedReplanner;
+        indexedReplanner.buildIndex(indexedPlans);
+
+        // Preserve the original galaxy and plans for benchmarking
+        Galaxy benchmarkGalaxy = eventGalaxy;
+        vector<RoutePlan> benchmarkPlans = routePlans;
+
+        EventManager eventManager;
+
+        if (eventManager.applyEvent(eventGalaxy, blockedEvent))
+        {
+            ReplanningStatistics stats =
+                IncrementalReplanner::replanAffectedRoutes(
+                    eventGalaxy,
+                    routePlans,
+                    blockedEvent
+                );
+
+            // Execute optimized indexed replanning
+ReplanningStatistics indexedStats =
+    indexedReplanner.replanIndexedRoutes(
+        eventGalaxy,
+        indexedPlans,
+        blockedEvent
+    );
+
+// Verify that both algorithms produce equal results
+bool sameResults = true;
+
+for (size_t i = 0; i < routePlans.size(); i++)
+{
+    const PathResult& original = routePlans[i].result;
+    const PathResult& optimized = indexedPlans[i].result;
+
+    if (original.found != optimized.found ||
+        original.path != optimized.path ||
+        original.routeIds != optimized.routeIds ||
+        original.totalCost != optimized.totalCost)
+    {
+        sameResults = false;
+        break;
+    }
+}
+
+cout << "\n===== INDEXED REPLANNING =====\n";
+
+cout << "Total plans: "
+     << indexedStats.totalPlans << endl;
+
+cout << "Affected plans: "
+     << indexedStats.affectedPlans << endl;
+
+cout << "Unchanged plans: "
+     << indexedStats.unchangedPlans << endl;
+
+cout << "Replanned routes: "
+     << indexedStats.replannedRoutes << endl;
+
+cout << "Failed routes: "
+     << indexedStats.failedRoutes << endl;
+
+cout << "\n===== PERFORMANCE COMPARISON =====\n";
+
+cout << "Selective replanning: "
+     << stats.executionTime << " ms" << endl;
+
+cout << "Indexed replanning: "
+     << indexedStats.executionTime << " ms" << endl;
+
+// Test a second event using the updated reverse index
+Galaxy secondGalaxy = eventGalaxy;
+
+vector<RoutePlan> secondPlans = indexedPlans;
+
+IncrementalReplanner secondReplanner =
+indexedReplanner;
+
+DynamicEvent secondEvent = blockedEvent;
+
+secondEvent.id = 2;
+secondEvent.eventTime = 10;
+secondEvent.sourcePlanet = 1;
+secondEvent.destinationPlanet = 2;
+
+secondEvent.description =
+"Route from Mars to Jupiter is blocked";
+
+if (secondPlans[2].result.found &&
+    !secondPlans[2].result.routeIds.empty())
+{
+    secondEvent.routeId =
+        secondPlans[2].result.routeIds[0];
+
+    if (eventManager.applyEvent(
+        secondGalaxy, secondEvent))
+    {
+        ReplanningStatistics secondStats =
+            secondReplanner.replanIndexedRoutes(
+                secondGalaxy,
+                secondPlans,
+                secondEvent
+            );
+
+        cout << "\n===== SECOND EVENT TEST =====\n";
+
+        cout << "Total plans: "
+            << secondStats.totalPlans << endl;
+
+        cout << "Affected plans: "
+            << secondStats.affectedPlans << endl;
+
+        cout << "Unchanged plans: "
+            << secondStats.unchangedPlans << endl;
+
+        cout << "Replanned routes: "
+            << secondStats.replannedRoutes << endl;
+
+        cout << "Failed routes: "
+            << secondStats.failedRoutes << endl;
+
+        cout << "Execution time: "
+            << secondStats.executionTime
+            << " ms" << endl;
+    }
+}
+
+cout << "Results match: "
+     << (sameResults ? "YES" : "NO") << endl;
+
+BenchmarkResult benchmarkResult =
+PerformanceBenchmark::runBenchmark(
+    benchmarkGalaxy,
+    benchmarkPlans,
+    blockedEvent
+);
+
+PerformanceBenchmark::displayResults(benchmarkResult);
+
+if (indexedStats.executionTime > 0)
+{
+    cout << "Speedup: "
+         << stats.executionTime /
+            indexedStats.executionTime
+         << "x" << endl;
+}
+
+            cout << "\nTotal plans: "
+                << stats.totalPlans << endl;
+
+            cout << "Affected plans: "
+                << stats.affectedPlans << endl;
+
+            cout << "Unchanged plans: "
+                << stats.unchangedPlans << endl;
+
+            cout << "Replanned routes: "
+                << stats.replannedRoutes << endl;
+
+            cout << "Failed routes: "
+                << stats.failedRoutes << endl;
+
+            cout << "Execution time: "
+                << stats.executionTime << " ms" << endl;
+
+            for (const RoutePlan& plan : routePlans)
+            {
+                cout << "\nPlan " << plan.id << ": ";
+
+                if (!plan.result.found)
+                {
+                    cout << "No available route" << endl;
+                    continue;
+                }
+
+                for (int planetId : plan.result.path)
+                {
+                    cout << eventGalaxy.getPlanets()[planetId].name
+                        << " ";
+                }
+
+                cout << "\nDistance: "
+                    << plan.result.totalDistance << endl;
+            }
+        }
+    }
+    else
+    {
+        cout << "Test requires an available direct route "
+            << "from Earth to Jupiter." << endl;
+    }
 
     return 0;
 }
