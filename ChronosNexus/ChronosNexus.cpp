@@ -2,6 +2,7 @@
 #include "Galaxy.h"
 #include "RoutePlanner.h"
 #include "ResourceAllocator.h"
+#include "MissionScheduler.h"
 
 using namespace std;
 
@@ -256,6 +257,118 @@ int main()
 
     cout << "Remaining deficit: "
         << allocation.remainingDeficit << endl;
+
+    // Create spacecrafts
+    Spacecraft ship1;
+    ship1.id = 0;
+    ship1.name = "Explorer";
+    ship1.currentLocation = 0;
+    ship1.cargoCapacity = 500;
+    ship1.fuelCapacity = 100;
+    ship1.currentFuel = 100;
+    ship1.speed = 1.0;
+    ship1.reliability = 0.98;
+    ship1.operatingCost = 2;
+
+    Spacecraft ship2;
+    ship2.id = 1;
+    ship2.name = "Voyager";
+    ship2.currentLocation = 0;
+    ship2.cargoCapacity = 300;
+    ship2.fuelCapacity = 80;
+    ship2.currentFuel = 80;
+    ship2.speed = 2.0;
+    ship2.reliability = 0.95;
+    ship2.operatingCost = 3;
+
+    vector<Spacecraft> spacecrafts = { ship1, ship2 };
+
+    // Create missions
+    Mission mission1;
+    mission1.id = 0;
+    mission1.name = "Food delivery to Mars";
+    mission1.origin = 0;
+    mission1.destination = 1;
+    mission1.cargoType = ResourceType::Food;
+    mission1.cargoAmount = 400;
+    mission1.deadline = 20;
+    mission1.priority = 10;
+    mission1.minimumReliability = 0.8;
+
+    Mission mission2;
+    mission2.id = 1;
+    mission2.name = "Food delivery to Jupiter";
+    mission2.origin = 0;
+    mission2.destination = 2;
+    mission2.cargoType = ResourceType::Food;
+    mission2.cargoAmount = 200;
+    mission2.deadline = 15;
+    mission2.priority = 8;
+    mission2.minimumReliability = 0.5;
+
+    Mission mission3;
+    mission3.id = 2;
+    mission3.name = "Emergency transport";
+    mission3.origin = 0;
+    mission3.destination = 2;
+    mission3.cargoAmount = 1000;
+    mission3.deadline = 5;
+    mission3.priority = 5;
+
+    vector<Mission> missions = {
+        mission1, mission2, mission3
+    };
+    
+    cout << "\n===== MISSION SCHEDULING =====\n";
+
+    ScheduleResult schedule =
+        MissionScheduler::scheduleMissions(
+            galaxy,
+            spacecrafts,
+            missions,
+            distanceWeights);
+
+    for (const MissionAssignment& assignment :
+        schedule.assignments)
+    {
+        cout << "\nMission: "
+            << missions[assignment.missionId].name << endl;
+
+        cout << "Spacecraft: "
+            << spacecrafts[assignment.spacecraftId].name
+            << endl;
+
+        cout << "Departure time: "
+            << assignment.departureTime << endl;
+
+        cout << "Arrival time: "
+            << assignment.arrivalTime << endl;
+
+        cout << "Fuel used: "
+            << assignment.fuelUsed << endl;
+
+        cout << "Total cost: "
+            << assignment.totalCost << endl;
+    }
+
+    cout << "\nUnscheduled missions:\n";
+
+    for (int id : schedule.unscheduledMissions)
+    {
+        cout << missions[id].name << endl;
+    }
+
+    cout << "\nTotal scheduled: "
+        << schedule.scheduledCount << endl;
+
+    cout << "Total unscheduled: "
+        << schedule.unscheduledCount << endl;
+
+    cout << "Total fuel used: "
+        << schedule.totalFuelUsed << endl;
+
+    cout << "Total mission cost: "
+        << schedule.totalCost << endl;
 
     return 0;
 }

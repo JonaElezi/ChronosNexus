@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="ChronosNexus/ChronosNexus.vcxproj" />
+  <Project Path="ChronosNexus/ChronosNexus.vcxproj" Id="1de050fc-2358-47f5-834a-7034061a137f" />
 </Solution>
