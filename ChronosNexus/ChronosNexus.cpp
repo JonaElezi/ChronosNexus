@@ -748,15 +748,28 @@ if (indexedStats.executionTime > 0)
 
     // Test synthetic dataset generation
     {
-        cout << "\n===== LARGE DATASET TEST =====\n";
+        cout << "\n===== EXTREME DATASET TEST =====\n";
 
         DatasetConfig config =
             DatasetGenerator::getConfiguration(
-                DatasetSize::Large
+                DatasetSize::Extreme
             );
+
+        // Measure the execution time of galaxy generation
+        auto galaxyStart = chrono::steady_clock::now();
 
         Galaxy generatedGalaxy =
             DatasetGenerator::generateGalaxy(config);
+
+        auto galaxyEnd = chrono::steady_clock::now();
+
+        double galaxyGenerationTime =
+            chrono::duration<double, milli>(
+                galaxyEnd - galaxyStart
+            ).count();
+
+        cout << "Galaxy generation time: "
+            << galaxyGenerationTime << " ms" << endl;
 
         cout << "Generated planets: "
             << generatedGalaxy.getPlanetCount() << endl;
@@ -764,11 +777,31 @@ if (indexedStats.executionTime > 0)
         cout << "Generated routes: "
             << generatedGalaxy.getRouteCount() << endl;
 
+        // Measure the execution time of initial route planning
+        auto planningStart = chrono::steady_clock::now();
+
+        cout << "\nGenerating initial route plans..."
+            << endl;
+
         vector<RoutePlan> generatedPlans =
             DatasetGenerator::generateRoutePlans(
                 generatedGalaxy,
                 config
             );
+
+        auto planningEnd = chrono::steady_clock::now();
+
+        double planningTime =
+            chrono::duration<double, milli>(
+                planningEnd - planningStart
+            ).count();
+
+        cout << "Initial route planning time: "
+            << planningTime << " ms" << endl;
+
+        cout << "Total generation and planning time: "
+            << galaxyGenerationTime + planningTime
+            << " ms" << endl;
 
         cout << "Generated plans: "
             << generatedPlans.size() << endl;
@@ -987,7 +1020,7 @@ if (indexedStats.executionTime > 0)
                     }
                 }
 
-                cout << "\n===== LARGE DATASET BENCHMARK =====\n";
+                cout << "\n===== EXTREME DATASET BENCHMARK =====\n";
 
                 cout << "Blocked route ID: "
                     << blockedRouteId << endl;

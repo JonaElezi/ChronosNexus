@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <iomanip>
+#include <algorithm>
 
 using namespace std;
 
@@ -20,23 +21,38 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
     result.totalPlans =
         static_cast<int>(initialPlans.size());
 
-    // Create an independent galaxy for benchmarking
+    // Limit expensive baseline searches on extreme datasets
+    result.sampledBenchmark =
+        initialPlans.size() > 5000;
+
+    result.fullBenchmarkPlans =
+        result.sampledBenchmark
+        ? 100
+        : result.totalPlans;
+
     Galaxy benchmarkGalaxy = galaxy;
 
     EventManager eventManager;
 
-    // Apply the dynamic event
     if (!eventManager.applyEvent(benchmarkGalaxy, event))
     {
         cout << "Benchmark failed: Invalid event." << endl;
         return result;
     }
 
-    // Identical initial plans for a fair comparison
-    vector<RoutePlan> fullPlans = initialPlans;
+    // Prepare identical workloads for optimized strategies
     vector<RoutePlan> selectivePlans = initialPlans;
     vector<RoutePlan> indexedPlans = initialPlans;
     vector<RoutePlan> hybridPlans = initialPlans;
+
+    // Prepare the baseline workload
+    vector<RoutePlan> fullPlans(
+        initialPlans.begin(),
+        initialPlans.begin() + result.fullBenchmarkPlans
+    );
+
+    vector<RoutePlan> sampleIndexedPlans = fullPlans;
+    vector<RoutePlan> sampleHybridPlans = fullPlans;
 
     IncrementalReplanner indexedReplanner;
 
@@ -49,15 +65,15 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
 
     result.indexBuildTime =
         chrono::duration<double, milli>(
-            indexEnd - indexStart).count();
+            indexEnd - indexStart
+        ).count();
 
-    // Copy the initial index for the hybrid strategy
     IncrementalReplanner hybridReplanner =
         indexedReplanner;
 
     AdvancedRoutePlanner advancedPlanner;
 
-    // Construct the reverse graph once
+    // Build reverse graph once
     auto reverseStart = chrono::steady_clock::now();
 
     if (benchmarkGalaxy.getPlanetCount() >= 500)
@@ -71,9 +87,14 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
 
     result.reverseGraphBuildTime =
         chrono::duration<double, milli>(
-            reverseEnd - reverseStart).count();
+            reverseEnd - reverseStart
+        ).count();
 
-    // Strategy 1: Full replanning
+    // Strategy 1: Full replanning baseline
+    cout << "\nRunning full replanning baseline on "
+        << result.fullBenchmarkPlans
+        << " plans..." << endl;
+
     auto fullStart = chrono::steady_clock::now();
 
     for (RoutePlan& plan : fullPlans)
@@ -90,7 +111,8 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
 
     result.fullReplanningTime =
         chrono::duration<double, milli>(
-            fullEnd - fullStart).count();
+            fullEnd - fullStart
+        ).count();
 
     // Strategy 2: Selective replanning
     ReplanningStatistics selectiveStats =
@@ -129,35 +151,134 @@ BenchmarkResult PerformanceBenchmark::runBenchmark(
     result.hybridReplanningTime =
         hybridStats.executionTime;
 
-    // Verify correctness against full replanning
+    // Validate optimized strategies on the entire dataset
     result.resultsMatch =
-        compareResults(fullPlans, selectivePlans) &&
-        compareResults(fullPlans, indexedPlans);
+        compareResults(selectivePlans, indexedPlans) &&
+        selectiveStats.affectedPlans ==
+        indexedStats.affectedPlans;
 
     result.hybridResultsMatch =
-        compareResults(fullPlans, hybridPlans) &&
+        compareResults(selectivePlans, hybridPlans) &&
         hybridStats.affectedPlans ==
         indexedStats.affectedPlans;
 
-    // Calculate indexed speedup ratios
+    if (result.sampledBenchmark)
+    {
+        // Compare equivalent sample workloads
+        IncrementalReplanner sampleIndexedReplanner;
+        IncrementalReplanner sampleHybridReplanner;
+
+        sampleIndexedReplanner.buildIndex(
+            sampleIndexedPlans
+        );
+
+        sampleHybridReplanner.buildIndex(
+            sampleHybridPlans
+        );
+
+        ReplanningStatistics sampleIndexedStats =
+            sampleIndexedReplanner.replanIndexedRoutes(
+                benchmarkGalaxy,
+                sampleIndexedPlans,
+                event
+            );
+
+        ReplanningStatistics sampleHybridStats =
+            sampleHybridReplanner.replanIndexedRoutes(
+                benchmarkGalaxy,
+                sampleHybridPlans,
+                event,
+                &advancedPlanner
+            );
+
+        result.sampleIndexedTime =
+            sampleIndexedStats.executionTime;
+
+        result.sampleHybridTime =
+            sampleHybridStats.executionTime;
+
+        // Extract matching samples from full dataset results
+        vector<RoutePlan> selectiveSample(
+            selectivePlans.begin(),
+            selectivePlans.begin() +
+            result.fullBenchmarkPlans
+        );
+
+        vector<RoutePlan> indexedSample(
+            indexedPlans.begin(),
+            indexedPlans.begin() +
+            result.fullBenchmarkPlans
+        );
+
+        vector<RoutePlan> hybridSample(
+            hybridPlans.begin(),
+            hybridPlans.begin() +
+            result.fullBenchmarkPlans
+        );
+
+        result.resultsMatch =
+            result.resultsMatch &&
+            compareResults(fullPlans, selectiveSample) &&
+            compareResults(fullPlans, indexedSample) &&
+            compareResults(fullPlans, sampleIndexedPlans);
+
+        result.hybridResultsMatch =
+            result.hybridResultsMatch &&
+            compareResults(fullPlans, hybridSample) &&
+            compareResults(fullPlans, sampleHybridPlans);
+
+        // Calculate speedup using equal workloads only
+        if (result.sampleIndexedTime > 0)
+        {
+            result.speedupVsFull =
+                result.fullReplanningTime /
+                result.sampleIndexedTime;
+        }
+
+        if (result.sampleHybridTime > 0)
+        {
+            result.hybridSpeedupVsFull =
+                result.fullReplanningTime /
+                result.sampleHybridTime;
+        }
+    }
+    else
+    {
+        // Validate every plan against the full baseline
+        result.resultsMatch =
+            result.resultsMatch &&
+            compareResults(fullPlans, selectivePlans) &&
+            compareResults(fullPlans, indexedPlans);
+
+        result.hybridResultsMatch =
+            result.hybridResultsMatch &&
+            compareResults(fullPlans, hybridPlans);
+
+        if (result.indexedReplanningTime > 0)
+        {
+            result.speedupVsFull =
+                result.fullReplanningTime /
+                result.indexedReplanningTime;
+        }
+
+        if (result.hybridReplanningTime > 0)
+        {
+            result.hybridSpeedupVsFull =
+                result.fullReplanningTime /
+                result.hybridReplanningTime;
+        }
+    }
+
+    // Compare optimized strategies on the entire dataset
     if (result.indexedReplanningTime > 0)
     {
-        result.speedupVsFull =
-            result.fullReplanningTime /
-            result.indexedReplanningTime;
-
         result.speedupVsSelective =
             result.selectiveReplanningTime /
             result.indexedReplanningTime;
     }
 
-    // Calculate hybrid speedup ratios
     if (result.hybridReplanningTime > 0)
     {
-        result.hybridSpeedupVsFull =
-            result.fullReplanningTime /
-            result.hybridReplanningTime;
-
         result.hybridSpeedupVsIndexed =
             result.indexedReplanningTime /
             result.hybridReplanningTime;
@@ -182,7 +303,6 @@ bool PerformanceBenchmark::compareResults(
         if (a.found != b.found)
             return false;
 
-        // Both algorithms found no available route
         if (!a.found)
             continue;
 
@@ -192,7 +312,6 @@ bool PerformanceBenchmark::compareResults(
             return false;
         }
 
-        // Floating-point tolerance
         double tolerance =
             1e-9 * (1.0 + fabs(a.totalCost));
 
@@ -219,8 +338,28 @@ void PerformanceBenchmark::displayResults(
     cout << "Affected plans: "
         << result.affectedPlans << endl;
 
-    cout << "\nFull replanning: "
+    cout << "Full baseline plans: "
+        << result.fullBenchmarkPlans << endl;
+
+    cout << "Benchmark mode: "
+        << (result.sampledBenchmark
+            ? "SAMPLED BASELINE"
+            : "FULL BASELINE")
+        << endl;
+
+    cout << "\nFull replanning (baseline): "
         << result.fullReplanningTime << " ms" << endl;
+
+    if (result.sampledBenchmark)
+    {
+        cout << "Sample indexed replanning: "
+            << result.sampleIndexedTime << " ms" << endl;
+
+        cout << "Sample hybrid replanning: "
+            << result.sampleHybridTime << " ms" << endl;
+    }
+
+    cout << "\n===== ENTIRE DATASET =====\n";
 
     cout << "Selective replanning: "
         << result.selectiveReplanningTime << " ms" << endl;
@@ -248,16 +387,20 @@ void PerformanceBenchmark::displayResults(
         result.hybridReplanningTime
         << " ms" << endl;
 
-    cout << "\nSpeedup vs Full: "
+    cout << "\n===== SPEEDUP COMPARISON =====\n";
+
+    cout << "Speedup vs Full"
+        << (result.sampledBenchmark ? " (sample): " : ": ")
         << result.speedupVsFull << "x" << endl;
 
-    cout << "Speedup vs Selective: "
-        << result.speedupVsSelective << "x" << endl;
-
-    cout << "\nHybrid speedup vs Full: "
+    cout << "Hybrid speedup vs Full"
+        << (result.sampledBenchmark ? " (sample): " : ": ")
         << result.hybridSpeedupVsFull << "x" << endl;
 
-    cout << "Hybrid speedup vs Indexed: "
+    cout << "Speedup vs Selective (entire dataset): "
+        << result.speedupVsSelective << "x" << endl;
+
+    cout << "Hybrid speedup vs Indexed (entire dataset): "
         << result.hybridSpeedupVsIndexed << "x" << endl;
 
     cout << "\nResults match: "
@@ -267,6 +410,17 @@ void PerformanceBenchmark::displayResults(
     cout << "Hybrid results match: "
         << (result.hybridResultsMatch ? "YES" : "NO")
         << endl;
+
+    if (result.sampledBenchmark)
+    {
+        cout << "\nNote: Full Dijkstra validation uses "
+            << result.fullBenchmarkPlans
+            << " sampled plans." << endl;
+
+        cout << "Optimized strategies are compared on "
+            << result.totalPlans
+            << " plans." << endl;
+    }
 
     cout << defaultfloat << setprecision(6);
 }

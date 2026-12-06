@@ -8,6 +8,17 @@
 struct BenchmarkResult
 {
     int totalPlans = 0;
+
+    // Number of plans evaluated by full replanning
+    int fullBenchmarkPlans = 0;
+
+    // Indicates whether the full benchmark uses a sample
+    bool sampledBenchmark = false;
+
+    // Execution times for equivalent sample workloads
+    double sampleIndexedTime = 0;
+    double sampleHybridTime = 0;
+
     int affectedPlans = 0;
 
     double fullReplanningTime = 0;
