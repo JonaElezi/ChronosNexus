@@ -32,6 +32,60 @@ ScheduleResult MissionScheduler::scheduleMissions(
 
         MissionAssignment bestAssignment;
 
+        // Calculate the route only once per mission
+        PathResult route = RoutePlanner::findOptimalRoute(
+            galaxy,
+            mission.origin,
+            mission.destination,
+            weights
+        );
+
+        if (!route.found)
+        {
+            result.unscheduledMissions.push_back(mission.id);
+            result.unscheduledCount++;
+            continue;
+        }
+
+        // Verify that every route segment supports the cargo
+        bool sufficientRouteCapacity = true;
+
+        const auto& adjacencyList =
+            galaxy.getAdjacencyList();
+
+        for (size_t j = 0; j < route.routeIds.size(); j++)
+        {
+            int from = route.path[j];
+            int routeId = route.routeIds[j];
+
+            bool validSegment = false;
+
+            for (const Route& edge : adjacencyList[from])
+            {
+                if (edge.id == routeId)
+                {
+                    validSegment =
+                        edge.available &&
+                        edge.capacity >= mission.cargoAmount;
+
+                    break;
+                }
+            }
+
+            if (!validSegment)
+            {
+                sufficientRouteCapacity = false;
+                break;
+            }
+        }
+
+        if (!sufficientRouteCapacity)
+        {
+            result.unscheduledMissions.push_back(mission.id);
+            result.unscheduledCount++;
+            continue;
+        }
+
         // Find the best available spacecraft
         for (int i = 0; i < spacecrafts.size(); i++)
         {
@@ -48,16 +102,6 @@ ScheduleResult MissionScheduler::scheduleMissions(
 
             if (ship.speed <= 0 ||
                 ship.speed < mission.minimumSpeed)
-                continue;
-
-            PathResult route =
-                RoutePlanner::findOptimalRoute(
-                    galaxy,
-                    mission.origin,
-                    mission.destination,
-                    weights);
-
-            if (!route.found)
                 continue;
 
             if (ship.currentFuel < route.totalFuel)

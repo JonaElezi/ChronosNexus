@@ -3,6 +3,7 @@
 #include <vector>
 #include "Planet.h"
 #include "Route.h"
+#include "Resource.h"
 
 class Galaxy
 {
@@ -15,6 +16,11 @@ public:
 
     void addRoute(const Route& route);
     bool setRouteAvailability(int routeId, bool available);
+    bool reserveResource(
+        int planetId,
+        ResourceType type,
+        double amount
+    );
 
     void displayGalaxy() const;
 

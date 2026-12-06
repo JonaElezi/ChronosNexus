@@ -148,7 +148,9 @@
     <ClCompile Include="IncrementalReplanner.cpp" />
     <ClCompile Include="MissionScheduler.cpp" />
     <ClCompile Include="PerformanceBenchmark.cpp" />
+    <ClCompile Include="ProactiveSupplyPlanner.cpp" />
     <ClCompile Include="ResourceAllocator.cpp" />
+    <ClCompile Include="ResourcePredictor.cpp" />
     <ClCompile Include="RoutePlanner.cpp" />
     <ClCompile Include="RoutePlannerTests.cpp" />
   </ItemGroup>
@@ -165,8 +167,10 @@
     <ClInclude Include="MissionScheduler.h" />
     <ClInclude Include="PerformanceBenchmark.h" />
     <ClInclude Include="Planet.h" />
+    <ClInclude Include="ProactiveSupplyPlanner.h" />
     <ClInclude Include="Resource.h" />
     <ClInclude Include="ResourceAllocator.h" />
+    <ClInclude Include="ResourcePredictor.h" />
     <ClInclude Include="Route.h" />
     <ClInclude Include="RoutePlanner.h" />
     <ClInclude Include="RoutePlannerTests.h" />

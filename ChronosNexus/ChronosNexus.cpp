@@ -12,6 +12,8 @@
 #include <chrono>
 #include <cmath>
 #include "RoutePlannerTests.h"
+#include "ResourcePredictor.h"
+#include "ProactiveSupplyPlanner.h"
 
 using namespace std;
 
@@ -48,6 +50,8 @@ int main()
     earthFood.minimumRequired = 400;
     earthFood.storageCapacity = 2000;
     earthFood.importance = 5;
+    earthFood.productionRate = 100;
+    earthFood.consumptionRate = 60;
 
     earth.resources.push_back(earthFood);
 
@@ -58,6 +62,8 @@ int main()
     marsFood.minimumRequired = 500;
     marsFood.storageCapacity = 1000;
     marsFood.importance = 10;
+    marsFood.productionRate = 20;
+    marsFood.consumptionRate = 80;
 
     mars.resources.push_back(marsFood);
 
@@ -68,6 +74,8 @@ int main()
     jupiterFood.minimumRequired = 400;
     jupiterFood.storageCapacity = 1000;
     jupiterFood.importance = 8;
+    jupiterFood.productionRate = 30;
+    jupiterFood.consumptionRate = 50;
 
     jupiter.resources.push_back(jupiterFood);
 
@@ -267,6 +275,17 @@ int main()
     cout << "Remaining deficit: "
         << allocation.remainingDeficit << endl;
 
+    // Predict resource shortages for the next 30 days
+    PredictionResult predictionResult =
+        ResourcePredictor::predictGalaxy(
+            galaxy,
+            30.0
+        );
+
+    ResourcePredictor::displayResults(
+        predictionResult
+    );
+
     // Create spacecrafts
     Spacecraft ship1;
     ship1.id = 0;
@@ -290,7 +309,23 @@ int main()
     ship2.reliability = 0.95;
     ship2.operatingCost = 3;
 
-    vector<Spacecraft> spacecrafts = { ship1, ship2 };
+    // Emergency spacecraft for proactive supply missions
+    Spacecraft ship3;
+    ship3.id = 2;
+    ship3.name = "Guardian";
+    ship3.currentLocation = 0;
+    ship3.cargoCapacity = 1000;
+    ship3.fuelCapacity = 200;
+    ship3.currentFuel = 200;
+    ship3.speed = 10.0;
+    ship3.reliability = 0.99;
+    ship3.operatingCost = 5;
+    ship3.availableTime = 0;
+    ship3.available = true;
+
+    vector<Spacecraft> spacecrafts = {
+        ship1, ship2
+    };
 
     // Create missions
     Mission mission1;
@@ -336,6 +371,85 @@ int main()
             spacecrafts,
             missions,
             distanceWeights);
+
+    // Create a separate galaxy for resource planning
+    Galaxy planningGalaxy = galaxy;
+
+    double totalReservedResources = 0;
+
+    // Reserve resources for scheduled regular missions
+    for (const MissionAssignment& assignment :
+        schedule.assignments)
+    {
+        for (const Mission& mission : missions)
+        {
+            if (mission.id != assignment.missionId)
+                continue;
+
+            if (!planningGalaxy.reserveResource(
+                mission.origin,
+                mission.cargoType,
+                mission.cargoAmount))
+            {
+                cerr << "Resource reservation failed for mission "
+                    << mission.id << endl;
+
+                return 1;
+            }
+
+            totalReservedResources += mission.cargoAmount;
+
+            break;
+        }
+    }
+
+    cout << "\n===== RESOURCE RESERVATION =====\n";
+
+    cout << "Reserved resources: "
+        << totalReservedResources << endl;
+
+    // Update spacecraft states after regular missions
+    vector<Spacecraft> proactiveSpacecrafts = spacecrafts;
+
+    // Reserve Guardian for proactive emergency deliveries
+    proactiveSpacecrafts.push_back(ship3);
+
+    for (const MissionAssignment& assignment :
+        schedule.assignments)
+    {
+        for (Spacecraft& ship : proactiveSpacecrafts)
+        {
+            if (ship.id == assignment.spacecraftId)
+            {
+                ship.currentFuel -= assignment.fuelUsed;
+                ship.availableTime = assignment.arrivalTime;
+                ship.currentLocation = assignment.route.path.back();
+
+                break;
+            }
+        }
+    }
+
+    // Generate and schedule proactive supply missions
+    // Recalculate shortages after resource reservations
+    PredictionResult updatedPredictions =
+        ResourcePredictor::predictGalaxy(
+            planningGalaxy,
+            30.0
+        );
+
+    ProactiveSupplyResult proactiveResult =
+        ProactiveSupplyPlanner::planSupplies(
+            planningGalaxy,
+            updatedPredictions,
+            proactiveSpacecrafts,
+            distanceWeights,
+            30.0,
+            10000
+        );
+    ProactiveSupplyPlanner::displayResults(
+        proactiveResult
+    );
 
     for (const MissionAssignment& assignment :
         schedule.assignments)
@@ -752,7 +866,7 @@ if (indexedStats.executionTime > 0)
 
         DatasetConfig config =
             DatasetGenerator::getConfiguration(
-                DatasetSize::Extreme
+                DatasetSize::Small
             );
 
         // Measure the execution time of galaxy generation

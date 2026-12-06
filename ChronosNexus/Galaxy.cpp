@@ -1,6 +1,7 @@
 #include "Galaxy.h"
 #include <iostream>
 #include <stdexcept>
+#include <cmath>
 
 using namespace std;
 
@@ -97,5 +98,46 @@ bool Galaxy::setRouteAvailability(int routeId, bool available)
         }
     }
 
+    return false;
+}
+
+// Reserve resources without violating minimum reserves
+bool Galaxy::reserveResource(
+    int planetId,
+    ResourceType type,
+    double amount)
+{
+    // Validate input parameters
+    if (planetId < 0 ||
+        planetId >= getPlanetCount() ||
+        !std::isfinite(amount) ||
+        amount <= 0)
+    {
+        return false;
+    }
+
+    Planet& planet = planets[planetId];
+
+    // Find the requested resource
+    for (Resource& resource : planet.resources)
+    {
+        if (resource.type != type)
+            continue;
+
+        // Protect the minimum required reserve
+        double available =
+            resource.quantity -
+            resource.minimumRequired;
+
+        if (available < amount)
+            return false;
+
+        // Deduct the reserved quantity
+        resource.quantity -= amount;
+
+        return true;
+    }
+
+    // Requested resource does not exist
     return false;
 }
