@@ -36,19 +36,21 @@ public:
         const Galaxy& galaxy
     );
 
-    // Bidirectional Dijkstra algorithm
+    // Bidirectional Dijkstra with optional computational budget
     PathResult findBidirectionalRoute(
         const Galaxy& galaxy,
         int source,
         int destination,
-        const RouteWeights& weights
+        const RouteWeights& weights,
+        MetaOptimizer* optimizer = nullptr
     ) const;
 
-    // Adaptive route optimization
+    // Adaptive route optimization with budget management
     PathResult findAdaptiveRoute(
         const Galaxy& galaxy,
         int source,
         int destination,
-        const RouteWeights& weights
+        const RouteWeights& weights,
+        MetaOptimizer* optimizer = nullptr
     ) const;
 };

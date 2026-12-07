@@ -93,9 +93,33 @@ PathResult AdvancedRoutePlanner::findBidirectionalRoute(
     const Galaxy& galaxy,
     int source,
     int destination,
-    const RouteWeights& weights) const
+    const RouteWeights& weights,
+    MetaOptimizer* optimizer) const
 {
+    
     PathResult result;
+
+    // Handle a search interrupted by the computational budget
+    auto interruptSearch = [&]() -> PathResult
+        {
+            if (optimizer)
+            {
+                optimizer->markBudgetExceeded();
+                optimizer->recordSearch(0);
+            }
+
+            PathResult interrupted;
+            interrupted.exploredNodes = result.exploredNodes;
+            interrupted.budgetExceeded = true;
+
+            return interrupted;
+        };
+
+    // Check the budget before starting the search
+    if (optimizer && !optimizer->isBudgetAvailable())
+    {
+        return interruptSearch();
+    }
 
     const double INF =
         numeric_limits<double>::infinity();
@@ -114,6 +138,11 @@ PathResult AdvancedRoutePlanner::findBidirectionalRoute(
         result.found = true;
         result.totalCost = 0;
         result.path.push_back(source);
+
+        if (optimizer)
+        {
+            optimizer->recordSearch(0);
+        }
 
         return result;
     }
@@ -201,8 +230,19 @@ PathResult AdvancedRoutePlanner::findBidirectionalRoute(
     while (!forwardQueue.empty() &&
         !backwardQueue.empty())
     {
+        // Check the execution time budget
+        if (optimizer && !optimizer->isTimeAvailable())
+        {
+            return interruptSearch();
+        }
+
         removeStale(forwardQueue, forwardDist);
         removeStale(backwardQueue, backwardDist);
+
+        if (optimizer && !optimizer->isTimeAvailable())
+        {
+            return interruptSearch();
+        }
 
         if (forwardQueue.empty() ||
             backwardQueue.empty())
@@ -230,12 +270,22 @@ PathResult AdvancedRoutePlanner::findBidirectionalRoute(
 
             forwardQueue.pop();
 
+            // Consume one node from the shared computational budget
+            if (optimizer && !optimizer->tryExploreNode())
+            {
+                return interruptSearch();
+            }
+
             result.exploredNodes++;
 
             updateBest(u);
 
             for (const Route& route : graph[u])
             {
+                if (optimizer && !optimizer->isTimeAvailable())
+                {
+                    return interruptSearch();
+                }
                 int v = route.to;
 
                 if (v < 0 || v >= n)
@@ -272,6 +322,12 @@ PathResult AdvancedRoutePlanner::findBidirectionalRoute(
 
             backwardQueue.pop();
 
+            // Consume one node from the shared computational budget
+            if (optimizer && !optimizer->tryExploreNode())
+            {
+                return interruptSearch();
+            }
+
             result.exploredNodes++;
 
             updateBest(u);
@@ -280,6 +336,10 @@ PathResult AdvancedRoutePlanner::findBidirectionalRoute(
             for (const auto& entry :
                 reverseGraph[u])
             {
+                if (optimizer && !optimizer->isTimeAvailable())
+                {
+                    return interruptSearch();
+                }
                 int v = entry.first;
                 size_t edgeIndex = entry.second;
 
@@ -312,9 +372,20 @@ PathResult AdvancedRoutePlanner::findBidirectionalRoute(
             }
         }
     }
+    if (optimizer && !optimizer->isTimeAvailable())
+    {
+        return interruptSearch();
+    }
 
     if (meetingNode == -1)
+    {
+        if (optimizer)
+        {
+            optimizer->recordSearch(0);
+        }
+
         return result;
+    }
 
     // Reconstruct the forward part
     vector<const Route*> completeRoutes;
@@ -379,32 +450,64 @@ PathResult AdvancedRoutePlanner::findBidirectionalRoute(
             route->reliability;
     }
 
+    // Verify the time budget after path reconstruction
+    if (optimizer && !optimizer->isTimeAvailable())
+    {
+        return interruptSearch();
+    }
+
+    // Record the completed search without double-counting nodes
+    if (optimizer)
+    {
+        optimizer->recordSearch(0);
+    }
     return result;
 }
 
-// Select a search strategy based on graph size
+// Select the most suitable route planning strategy
 PathResult AdvancedRoutePlanner::findAdaptiveRoute(
     const Galaxy& galaxy,
     int source,
     int destination,
-    const RouteWeights& weights) const
+    const RouteWeights& weights,
+    MetaOptimizer* optimizer) const
 {
-    // Standard Dijkstra for smaller graphs
-    if (galaxy.getPlanetCount() < 500)
+    OptimizationStrategy strategy;
+
+    // Use the meta-optimizer when a budget is provided
+    if (optimizer)
+    {
+        strategy = optimizer->selectStrategy(
+            galaxy.getPlanetCount(),
+            galaxy.getRouteCount()
+        );
+    }
+    else
+    {
+        // Preserve the original adaptive behavior
+        strategy = galaxy.getPlanetCount() < 500
+            ? OptimizationStrategy::StandardDijkstra
+            : OptimizationStrategy::BidirectionalDijkstra;
+    }
+
+    // Execute standard Dijkstra
+    if (strategy == OptimizationStrategy::StandardDijkstra)
     {
         return RoutePlanner::findOptimalRoute(
             galaxy,
             source,
             destination,
-            weights
+            weights,
+            optimizer
         );
     }
 
-    // Bidirectional search for larger graphs
+    // Execute bidirectional Dijkstra
     return findBidirectionalRoute(
         galaxy,
         source,
         destination,
-        weights
+        weights,
+        optimizer
     );
 }

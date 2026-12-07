@@ -3,6 +3,7 @@
 #include <vector>
 #include <limits>
 #include "Galaxy.h"
+#include "MetaOptimizer.h"
 
 struct RouteWeights
 {
@@ -16,6 +17,7 @@ struct RouteWeights
 struct PathResult
 {
     bool found = false;
+    bool budgetExceeded = false;
 
     std::vector<int> path;
     std::vector<int> routeIds;
@@ -39,6 +41,7 @@ public:
         const Galaxy& galaxy,
         int source,
         int destination,
-        const RouteWeights& weights
+        const RouteWeights& weights,
+        MetaOptimizer* optimizer = nullptr
     );
 };

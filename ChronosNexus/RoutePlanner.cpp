@@ -11,9 +11,19 @@ PathResult RoutePlanner::findOptimalRoute(
     const Galaxy& galaxy,
     int source,
     int destination,
-    const RouteWeights& weights)
+    const RouteWeights& weights,
+    MetaOptimizer* optimizer)
 {
     PathResult result;
+
+    // Stop before starting if the budget is exhausted
+    if (optimizer && !optimizer->isBudgetAvailable())
+    {
+        optimizer->markBudgetExceeded();
+        result.budgetExceeded = true;
+        optimizer->recordSearch(0);
+        return result;
+    }
 
     int n = galaxy.getPlanetCount();
 
@@ -57,6 +67,14 @@ PathResult RoutePlanner::findOptimalRoute(
 
     while (!pq.empty())
     {
+        // Check the execution time limit
+        if (optimizer && !optimizer->isTimeAvailable())
+        {
+            optimizer->markBudgetExceeded();
+            result.budgetExceeded = true;
+            optimizer->recordSearch(0);
+            return result;
+        }
         double currentCost = pq.top().first;
         int u = pq.top().second;
 
@@ -65,6 +83,14 @@ PathResult RoutePlanner::findOptimalRoute(
         if (currentCost > dist[u])
             continue;
 
+        // Consume one node from the computational budget
+        if (optimizer && !optimizer->tryExploreNode())
+        {
+            result.budgetExceeded = true;
+            optimizer->recordSearch(0);
+            return result;
+        }
+
         result.exploredNodes++;
 
         if (u == destination)
@@ -72,6 +98,15 @@ PathResult RoutePlanner::findOptimalRoute(
 
         for (const Route& route : graph[u])
         {
+            // Check the time budget while processing edges
+            if (optimizer && !optimizer->isTimeAvailable())
+            {
+                optimizer->markBudgetExceeded();
+                result.budgetExceeded = true;
+                optimizer->recordSearch(0);
+                return result;
+            }
+
             // Skip unavailable or invalid routes
             if (!route.available ||
                 !std::isfinite(route.reliability) ||
@@ -114,6 +149,12 @@ PathResult RoutePlanner::findOptimalRoute(
                 pq.push({ newCost, v });
             }
         }
+    }
+
+    // Record the completed search without counting nodes twice
+    if (optimizer)
+    {
+        optimizer->recordSearch(0);
     }
 
     if (dist[destination] ==

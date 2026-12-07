@@ -147,6 +147,7 @@
     <ClCompile Include="EventManager.cpp" />
     <ClCompile Include="Galaxy.cpp" />
     <ClCompile Include="IncrementalReplanner.cpp" />
+    <ClCompile Include="MetaOptimizer.cpp" />
     <ClCompile Include="MissionScheduler.cpp" />
     <ClCompile Include="PerformanceBenchmark.cpp" />
     <ClCompile Include="ProactiveSupplyPlanner.cpp" />
@@ -166,6 +167,7 @@
     <ClInclude Include="Facility.h" />
     <ClInclude Include="Galaxy.h" />
     <ClInclude Include="IncrementalReplanner.h" />
+    <ClInclude Include="MetaOptimizer.h" />
     <ClInclude Include="Mission.h" />
     <ClInclude Include="MissionScheduler.h" />
     <ClInclude Include="PerformanceBenchmark.h" />

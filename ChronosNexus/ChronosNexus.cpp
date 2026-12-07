@@ -16,6 +16,7 @@
 #include "ProactiveSupplyPlanner.h"
 #include "UncertaintyAnalyzer.h"
 #include "CivilizationScore.h"
+#include "MetaOptimizer.h"
 
 using namespace std;
 
@@ -1097,6 +1098,122 @@ int main()
         civilizationMetrics,
         civilizationResult
     );
+
+    // Test computational budget management
+    cout << "\n===== COMPUTATIONAL BUDGET TEST =====\n";
+
+    {
+        AdvancedRoutePlanner budgetPlanner;
+        budgetPlanner.buildReverseGraph(galaxy);
+
+        ComputationalBudget testBudget;
+        testBudget.maxExecutionTimeMs = 5000.0;
+        testBudget.maxExploredNodes = 1000;
+
+        MetaOptimizer optimizer(testBudget);
+
+        PathResult budgetPath =
+            budgetPlanner.findAdaptiveRoute(
+                galaxy,
+                0,
+                2,
+                distanceWeights,
+                &optimizer
+            );
+
+        cout << "Route found: "
+            << (budgetPath.found ? "YES" : "NO")
+            << "\n";
+
+        optimizer.displayStatistics();
+
+        // Test interruption caused by the node limit
+        ComputationalBudget strictBudget;
+        strictBudget.maxExecutionTimeMs = 5000.0;
+        strictBudget.maxExploredNodes = 1;
+
+        MetaOptimizer strictOptimizer(strictBudget);
+
+        PathResult interruptedPath =
+            RoutePlanner::findOptimalRoute(
+                galaxy,
+                0,
+                2,
+                distanceWeights,
+                &strictOptimizer
+            );
+
+        cout << "\n===== NODE LIMIT TEST =====\n";
+
+        cout << "Interruption test: "
+            << (interruptedPath.budgetExceeded &&
+                !interruptedPath.found &&
+                interruptedPath.exploredNodes == 1
+                ? "PASSED" : "FAILED")
+            << "\n";
+
+        strictOptimizer.displayStatistics();
+
+        // Test interruption caused by the time limit
+        ComputationalBudget timeBudget;
+        timeBudget.maxExecutionTimeMs = 0.0;
+        timeBudget.maxExploredNodes = 1000;
+
+        MetaOptimizer timeOptimizer(timeBudget);
+
+        PathResult timedPath =
+            budgetPlanner.findBidirectionalRoute(
+                galaxy,
+                0,
+                2,
+                distanceWeights,
+                &timeOptimizer
+            );
+
+        cout << "\n===== TIME LIMIT TEST =====\n";
+
+        cout << "Interruption test: "
+            << (timedPath.budgetExceeded &&
+                !timedPath.found &&
+                timedPath.exploredNodes == 0
+                ? "PASSED" : "FAILED")
+            << "\n";
+
+        timeOptimizer.displayStatistics();
+
+        // Test node budget during bidirectional search
+        ComputationalBudget bidirectionalBudget;
+        bidirectionalBudget.maxExecutionTimeMs = 5000.0;
+        bidirectionalBudget.maxExploredNodes = 1;
+
+        MetaOptimizer bidirectionalOptimizer(
+            bidirectionalBudget
+        );
+
+        PathResult bidirectionalPath =
+            budgetPlanner.findBidirectionalRoute(
+                galaxy,
+                0,
+                2,
+                distanceWeights,
+                &bidirectionalOptimizer
+            );
+
+        cout << "\n===== BIDIRECTIONAL BUDGET TEST =====\n";
+
+        cout << "Node budget respected: "
+            << (bidirectionalPath.exploredNodes <= 1 &&
+                bidirectionalOptimizer.getStatistics().exploredNodes ==
+                static_cast<size_t>(bidirectionalPath.exploredNodes)
+                ? "PASSED" : "FAILED")
+            << "\n";
+
+        cout << "Search interrupted: "
+            << (bidirectionalPath.budgetExceeded ? "YES" : "NO")
+            << "\n";
+
+        bidirectionalOptimizer.displayStatistics();
+    }
 
     cout << "\n===== INCREMENTAL RE-PLANNING =====\n";
 
