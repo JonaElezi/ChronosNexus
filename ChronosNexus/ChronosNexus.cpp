@@ -17,6 +17,7 @@
 #include "UncertaintyAnalyzer.h"
 #include "CivilizationScore.h"
 #include "MetaOptimizer.h"
+#include "MissionReplanner.h"
 
 using namespace std;
 
@@ -1388,6 +1389,118 @@ int main()
             ? "ALL TESTS PASSED"
             : "SOME TESTS FAILED")
         << endl;
+
+    cout << "\n===== MISSION REPLANNING TEST =====\n";
+
+    // Independent copies for dynamic mission testing
+    Galaxy missionTestGalaxy = galaxy;
+
+    vector<Spacecraft> missionTestShips = spacecrafts;
+    vector<Mission> missionTestMissions = missions;
+
+    // Generate the initial mission schedule
+    ScheduleResult initialMissionSchedule =
+        MissionScheduler::scheduleMissions(
+            missionTestGalaxy,
+            missionTestShips,
+            missionTestMissions,
+            distanceWeights
+        );
+
+    if (!initialMissionSchedule.assignments.empty())
+    {
+        // Simulate spacecraft failure before departure
+        DynamicEvent missionFailureEvent;
+
+        missionFailureEvent.id = 300;
+        missionFailureEvent.type = EventType::SpacecraftFailure;
+
+        missionFailureEvent.spacecraftId =
+            initialMissionSchedule.assignments.front().spacecraftId;
+
+        missionFailureEvent.eventTime = 0.0;
+
+        missionFailureEvent.description =
+            "Spacecraft failure before mission departure";
+
+        // Add a reserve spacecraft for emergency recovery
+        Spacecraft reserveShip;
+
+        reserveShip.id = 99999;
+        reserveShip.name = "Emergency Recovery Ship";
+
+        reserveShip.currentLocation =
+            initialMissionSchedule.assignments.front()
+            .route.path.front();
+
+        reserveShip.cargoCapacity = 10000;
+        reserveShip.fuelCapacity = 10000;
+        reserveShip.currentFuel = 10000;
+
+        reserveShip.speed = 10.0;
+        reserveShip.reliability = 1.0;
+        reserveShip.operatingCost = 2.0;
+
+        reserveShip.availableTime = 0.0;
+        reserveShip.available = true;
+
+        missionTestShips.push_back(reserveShip);
+
+        EventManager missionEventManager;
+
+        bool eventApplied = missionEventManager.applyEvent(
+            missionTestGalaxy,
+            missionFailureEvent,
+            missionTestShips,
+            missionTestMissions
+        );
+
+        if (eventApplied)
+        {
+            MissionReplanningResult missionReplanResult =
+                MissionReplanner::replanMissions(
+                    missionTestGalaxy,
+                    missionTestShips,
+                    missionTestMissions,
+                    initialMissionSchedule,
+                    missionFailureEvent,
+                    distanceWeights
+                );
+
+            MissionReplanner::displayResults(
+                missionReplanResult
+            );
+
+            // Verify that the failed spacecraft is not reused
+            bool validReplanning = true;
+
+            for (const auto& assignment :
+                missionReplanResult.updatedSchedule.assignments)
+            {
+                if (assignment.spacecraftId ==
+                    missionFailureEvent.spacecraftId)
+                {
+                    validReplanning = false;
+                    break;
+                }
+            }
+
+            cout << "\nMission replanning test: "
+                << (validReplanning &&
+                    missionReplanResult.statistics.affectedMissions > 0 &&
+                    missionReplanResult.statistics.replannedMissions > 0
+                    ? "PASSED" : "FAILED")
+                << endl;
+        }
+        else
+        {
+            cout << "Mission replanning test: FAILED\n";
+        }
+    }
+    else
+    {
+        cout << "Mission replanning test: FAILED - No assignments\n";
+    }
 
     cout << "\n===== INCREMENTAL RE-PLANNING =====\n";
 
