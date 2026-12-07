@@ -14,6 +14,7 @@
 #include "RoutePlannerTests.h"
 #include "ResourcePredictor.h"
 #include "ProactiveSupplyPlanner.h"
+#include "UncertaintyAnalyzer.h"
 
 using namespace std;
 
@@ -450,6 +451,38 @@ int main()
     ProactiveSupplyPlanner::displayResults(
         proactiveResult
     );
+    // Analyze uncertainty for each scheduled mission
+    for (const MissionAssignment& assignment :
+        schedule.assignments)
+    {
+        for (const Mission& mission : missions)
+        {
+            if (mission.id != assignment.missionId)
+                continue;
+
+            for (const Spacecraft& ship : spacecrafts)
+            {
+                if (ship.id != assignment.spacecraftId)
+                    continue;
+
+                UncertaintyResult uncertainty =
+                    UncertaintyAnalyzer::analyzeMission(
+                        mission,
+                        ship,
+                        assignment.route,
+                        assignment.departureTime
+                    );
+
+                UncertaintyAnalyzer::displayResults(
+                    uncertainty
+                );
+
+                break;
+            }
+
+            break;
+        }
+    }
 
     for (const MissionAssignment& assignment :
         schedule.assignments)

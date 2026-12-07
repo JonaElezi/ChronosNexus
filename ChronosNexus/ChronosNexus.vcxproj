@@ -153,6 +153,7 @@
     <ClCompile Include="ResourcePredictor.cpp" />
     <ClCompile Include="RoutePlanner.cpp" />
     <ClCompile Include="RoutePlannerTests.cpp" />
+    <ClCompile Include="UncertaintyAnalyzer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AdvancedRoutePlanner.h" />
@@ -175,6 +176,7 @@
     <ClInclude Include="RoutePlanner.h" />
     <ClInclude Include="RoutePlannerTests.h" />
     <ClInclude Include="Spacecraft.h" />
+    <ClInclude Include="UncertaintyAnalyzer.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
