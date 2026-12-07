@@ -141,6 +141,7 @@
   <ItemGroup>
     <ClCompile Include="AdvancedRoutePlanner.cpp" />
     <ClCompile Include="ChronosNexus.cpp" />
+    <ClCompile Include="CivilizationScore.cpp" />
     <ClCompile Include="ColonyOptimizer.cpp" />
     <ClCompile Include="DatasetGenerator.cpp" />
     <ClCompile Include="EventManager.cpp" />
@@ -157,6 +158,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AdvancedRoutePlanner.h" />
+    <ClInclude Include="CivilizationScore.h" />
     <ClInclude Include="ColonyOptimizer.h" />
     <ClInclude Include="DatasetGenerator.h" />
     <ClInclude Include="DynamicEvent.h" />

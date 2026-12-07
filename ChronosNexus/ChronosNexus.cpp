@@ -15,6 +15,7 @@
 #include "ResourcePredictor.h"
 #include "ProactiveSupplyPlanner.h"
 #include "UncertaintyAnalyzer.h"
+#include "CivilizationScore.h"
 
 using namespace std;
 
@@ -822,6 +823,280 @@ int main()
 
     cout << "Total construction time: "
         << development.totalConstructionTime << endl;
+
+    // Prepare civilization performance indicators
+    CivilizationMetrics civilizationMetrics;
+
+    // Normalize indicators to the interval [0, 1]
+    auto normalizeScore = [](double value)
+        {
+            if (value < 0.0)
+                return 0.0;
+
+            if (value > 1.0)
+                return 1.0;
+
+            return value;
+        };
+
+    // Calculate projected resource security
+    civilizationMetrics.resourceSecurity =
+        proactiveResult.totalRequiredSupply > 0
+        ? normalizeScore(
+            1.0 - proactiveResult.remainingShortage /
+            proactiveResult.totalRequiredSupply)
+        : 1.0;
+
+    // Combine regular and proactive mission statistics
+    int totalScheduledMissions =
+        schedule.scheduledCount +
+        proactiveResult.schedule.scheduledCount;
+
+    int totalUnscheduledMissions =
+        schedule.unscheduledCount +
+        proactiveResult.schedule.unscheduledCount;
+
+    int totalEvaluatedMissions =
+        totalScheduledMissions +
+        totalUnscheduledMissions;
+
+    // Estimate mission scheduling success
+    if (totalEvaluatedMissions > 0)
+    {
+        civilizationMetrics.missionSuccess =
+            static_cast<double>(totalScheduledMissions) /
+            totalEvaluatedMissions;
+
+        civilizationMetrics.missionFailures =
+            static_cast<double>(totalUnscheduledMissions) /
+            totalEvaluatedMissions;
+    }
+
+    // Estimate average mission failure risk
+    double accumulatedMissionRisk = 0.0;
+    int evaluatedAssignments = 0;
+
+    auto accumulateMissionRisk =
+        [&](const ScheduleResult& missionSchedule)
+        {
+            for (const auto& assignment :
+                missionSchedule.assignments)
+            {
+                for (const auto& ship : spacecrafts)
+                {
+                    if (ship.id == assignment.spacecraftId)
+                    {
+                        accumulatedMissionRisk +=
+                            1.0 - normalizeScore(
+                                ship.reliability *
+                                assignment.route.totalReliability);
+
+                        evaluatedAssignments++;
+                        break;
+                    }
+                }
+            }
+        };
+
+    accumulateMissionRisk(schedule);
+    accumulateMissionRisk(proactiveResult.schedule);
+
+    if (evaluatedAssignments > 0)
+    {
+        civilizationMetrics.risk =
+            accumulatedMissionRisk / evaluatedAssignments;
+    }
+    // Evaluate infrastructure development indicators
+    double totalEconomicPotential = 0.0;
+    double selectedEconomicPotential = 0.0;
+
+    int availableResearchStations = 0;
+    int selectedResearchStations = 0;
+
+    int availableSpaceports = 0;
+    int selectedSpaceports = 0;
+
+    // Calculate available development potential
+    for (const Facility& facility : facilities)
+    {
+        if (facility.type == FacilityType::Factory ||
+            facility.type == FacilityType::MiningFacility ||
+            facility.type == FacilityType::Farm)
+        {
+            if (facility.resourceImpact > 0)
+                totalEconomicPotential += facility.resourceImpact;
+        }
+
+        if (facility.type == FacilityType::ResearchStation)
+            availableResearchStations++;
+
+        if (facility.type == FacilityType::Spaceport)
+            availableSpaceports++;
+    }
+
+    // Evaluate selected infrastructure
+    for (const Facility& facility :
+        development.selectedFacilities)
+    {
+        if (facility.type == FacilityType::Factory ||
+            facility.type == FacilityType::MiningFacility ||
+            facility.type == FacilityType::Farm)
+        {
+            if (facility.resourceImpact > 0)
+                selectedEconomicPotential += facility.resourceImpact;
+        }
+
+        if (facility.type == FacilityType::ResearchStation)
+            selectedResearchStations++;
+
+        if (facility.type == FacilityType::Spaceport)
+            selectedSpaceports++;
+    }
+
+    // Estimate economic development
+    civilizationMetrics.economicGrowth =
+        totalEconomicPotential > 0
+        ? normalizeScore(
+            selectedEconomicPotential /
+            totalEconomicPotential)
+        : 0.0;
+
+    // Estimate scientific development
+    civilizationMetrics.scientificProgress =
+        availableResearchStations > 0
+        ? normalizeScore(
+            static_cast<double>(selectedResearchStations) /
+            availableResearchStations)
+        : 0.0;
+
+    // Estimate territorial expansion potential
+    civilizationMetrics.territorialExpansion =
+        availableSpaceports > 0
+        ? normalizeScore(
+            static_cast<double>(selectedSpaceports) /
+            availableSpaceports)
+        : 0.0;
+
+    // Estimate population exposed to critical shortages
+    double totalPopulation = 0.0;
+    double populationAtRisk = 0.0;
+
+    for (const Planet& planet : planningGalaxy.getPlanets())
+    {
+        totalPopulation += planet.population;
+
+        bool criticalShortage = false;
+
+        for (const auto& prediction :
+            updatedPredictions.predictions)
+        {
+            if (prediction.planetId == planet.id &&
+                prediction.level == ShortageLevel::Critical)
+            {
+                criticalShortage = true;
+                break;
+            }
+        }
+
+        if (criticalShortage)
+            populationAtRisk += planet.population;
+    }
+
+    // Estimate population protection
+    civilizationMetrics.populationSurvival =
+        totalPopulation > 0
+        ? normalizeScore(
+            1.0 - populationAtRisk / totalPopulation)
+        : 0.0;
+
+    // Estimate resource waste caused by storage overflow
+    double projectedResources = 0.0;
+    double projectedWaste = 0.0;
+
+    for (const Planet& planet : planningGalaxy.getPlanets())
+    {
+        for (const Resource& resource : planet.resources)
+        {
+            double futureQuantity =
+                resource.quantity +
+                (resource.productionRate -
+                    resource.consumptionRate) * 30.0;
+
+            if (futureQuantity < 0)
+                futureQuantity = 0;
+
+            projectedResources += futureQuantity;
+
+            if (futureQuantity > resource.storageCapacity)
+            {
+                projectedWaste +=
+                    futureQuantity - resource.storageCapacity;
+            }
+        }
+    }
+
+    civilizationMetrics.resourceWaste =
+        projectedResources > 0
+        ? normalizeScore(
+            projectedWaste / projectedResources)
+        : 0.0;
+
+    // Calculate fuel consumption relative to initial fuel
+    double totalAvailableFuel = 0.0;
+
+    for (const Spacecraft& ship : spacecrafts)
+    {
+        totalAvailableFuel += ship.currentFuel;
+    }
+
+    double totalConsumedFuel =
+        schedule.totalFuelUsed +
+        proactiveResult.schedule.totalFuelUsed;
+
+    civilizationMetrics.energyConsumption =
+        totalAvailableFuel > 0
+        ? normalizeScore(
+            totalConsumedFuel / totalAvailableFuel)
+        : 0.0;
+
+    // Calculate total scheduled transportation cost
+    double civilizationTransportCost =
+        schedule.totalCost +
+        proactiveResult.schedule.totalCost;
+
+    // Configurable transportation cost reference
+    const double transportCostReference = 1000.0;
+
+    civilizationMetrics.transportationCost =
+        normalizeScore(
+            civilizationTransportCost /
+            transportCostReference);
+
+    // Calculate measured prediction and supply planning time
+    double civilizationPlanningTime =
+        predictionResult.executionTime +
+        updatedPredictions.executionTime +
+        proactiveResult.executionTime;
+
+    // Computational time reference in milliseconds
+    const double computationTimeReference = 1000.0;
+
+    civilizationMetrics.computationalCost =
+        normalizeScore(
+            civilizationPlanningTime /
+            computationTimeReference);
+
+    // Calculate the final civilization score
+    CivilizationScoreResult civilizationResult =
+        CivilizationScore::calculate(
+            civilizationMetrics
+        );
+
+    // Display civilization evaluation
+    CivilizationScore::displayResults(
+        civilizationMetrics,
+        civilizationResult
+    );
 
     cout << "\n===== INCREMENTAL RE-PLANNING =====\n";
 
