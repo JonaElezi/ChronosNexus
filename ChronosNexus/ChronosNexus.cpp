@@ -24,6 +24,10 @@ using namespace std;
 
 int main()
 {
+    const auto programStart = std::chrono::steady_clock::now();
+    double benchmarkReduction = 0.0;
+    bool benchmarkReductionAvailable = false;
+    int benchmarkQueries = 0;
     cout << "==================================" << endl;
     cout << "         CHRONOS NEXUS" << endl;
     cout << "  Interstellar Civilization System" << endl;
@@ -2390,6 +2394,9 @@ int main()
 
             if (standardNodes > 0)
             {
+                benchmarkReduction = 100.0 * (1.0 - static_cast<double>(bidirectionalNodes) / standardNodes);
+                benchmarkReductionAvailable = true;
+                benchmarkQueries = testedPlans;
                 cout << "Node exploration reduction: "
                     << 100.0 *
                     (1.0 - static_cast<double>(
@@ -2477,5 +2484,49 @@ int main()
             ? "PASSED" : "FAILED") << endl;
     cout << "Final peak process memory (MiB): "
         << MetaOptimizer::getPeakMemoryBytes() / (1024.0 * 1024.0) << endl;
+    // Report the pre-event civilization plan separately from independent tests.
+    double plannedDistance = 0.0;
+    double plannedRouteRisk = 0.0;
+    auto accumulateTravel = [&](const ScheduleResult& plan) {
+        for (const auto& assignment : plan.assignments) {
+            plannedDistance += assignment.route.totalDistance;
+            plannedRouteRisk += assignment.route.totalRisk;
+        }
+    };
+    accumulateTravel(schedule);
+    accumulateTravel(proactiveResult.schedule);
+    const double programTimeMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - programStart).count();
+    cout << "\n===== FINAL PERFORMANCE SUMMARY =====\n";
+    cout << "Scope: pre-event demo plan; benchmark and event test reported separately\n";
+    cout << "Civilization score: " << civilizationResult.finalScore << endl;
+    cout << "Estimated population survival (%): " << 100.0 * civilizationMetrics.populationSurvival << endl;
+    cout << "Scheduled resource cargo (not delivered): " << totalReservedResources + proactiveResult.totalScheduledSupply << endl;
+    cout << "Remaining forecast shortage: " << proactiveResult.remainingShortage << endl;
+    cout << "Projected resource waste: " << projectedWaste << endl;
+    cout << "Scheduled missions: " << totalScheduledMissions << endl;
+    cout << "Unscheduled missions: " << totalUnscheduledMissions << endl;
+    cout << "Completed/failed missions and actual deliveries: not simulated\n";
+    cout << "Planned distance: " << plannedDistance << endl;
+    cout << "Planned fuel: " << totalConsumedFuel << endl;
+    cout << "Planned transportation cost: " << civilizationTransportCost << endl;
+    cout << "Sum of planned route risk values: " << plannedRouteRisk << endl;
+    cout << "Estimated mean mission failure risk (%): " << 100.0 * civilizationMetrics.risk << endl;
+    cout << "Shared-budget graph nodes explored: " << systemStats.exploredNodes << endl;
+    cout << "Shared-budget search requests: " << systemStats.processedRequests << endl;
+    cout << "Other candidate/state counts: not instrumented\n";
+    if (benchmarkReductionAvailable)
+        cout << "Benchmark node reduction (%), " << benchmarkQueries << " queries: " << benchmarkReduction << endl;
+    else
+        cout << "Benchmark node reduction: unavailable\n";
+    cout << "Shared route event test: affected plans: " << sharedReplanning.affectedPlans << endl;
+    cout << "Shared route event test: pending plans: " << sharedReplanning.pendingPlans << endl;
+    if (sharedReplanning.affectedPlans > 0)
+        cout << "Single-event replanning time (ms): " << sharedReplanning.executionTime << endl;
+    else
+        cout << "Single-event replanning time: unavailable\n";
+    cout << "Shared planning elapsed (ms): " << systemStats.executionTimeMs << endl;
+    cout << "Program elapsed through tests (ms): " << programTimeMs << endl;
+    cout << "Peak process memory (MiB): " << MetaOptimizer::getPeakMemoryBytes() / (1024.0 * 1024.0) << endl;
     return 0;
 }
