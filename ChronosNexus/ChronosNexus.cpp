@@ -137,6 +137,7 @@ int main()
     ComputationalBudget systemBudget;
     systemBudget.maxExecutionTimeMs = 5000.0;
     systemBudget.maxExploredNodes = 1000000;
+    systemBudget.maxMemoryBytes = 512ULL * 1024 * 1024;
     MetaOptimizer systemOptimizer(systemBudget);
 
     cout << "\n===== OPTIMAL ROUTE =====\n";
@@ -2463,5 +2464,18 @@ int main()
     // Execute route planner correctness tests
     RoutePlannerTests::runAllTests();
 
+    cout << "\n===== MEMORY BUDGET TEST =====\n";
+    ComputationalBudget memoryTestBudget;
+    memoryTestBudget.maxMemoryBytes = 1;
+    MetaOptimizer memoryTestOptimizer(memoryTestBudget);
+    auto memoryTestRoute = RoutePlanner::findOptimalRoute(
+        galaxy, 0, 2, distanceWeights, &memoryTestOptimizer);
+    cout << "Restricted memory test: "
+        << (MetaOptimizer::getPeakMemoryBytes() > 1 &&
+            memoryTestRoute.budgetExceeded && !memoryTestRoute.found &&
+            memoryTestOptimizer.getStatistics().exploredNodes == 0
+            ? "PASSED" : "FAILED") << endl;
+    cout << "Final peak process memory (MiB): "
+        << MetaOptimizer::getPeakMemoryBytes() / (1024.0 * 1024.0) << endl;
     return 0;
 }

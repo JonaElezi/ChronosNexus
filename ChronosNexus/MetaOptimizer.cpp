@@ -1,6 +1,14 @@
 #include "MetaOptimizer.h"
 #include <iostream>
 #include <iomanip>
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "Psapi.lib")
+#else
+#include <sys/resource.h>
+#endif
 
 using namespace std;
 
@@ -15,6 +23,8 @@ MetaOptimizer::MetaOptimizer(
 void MetaOptimizer::reset() {
     statistics = OptimizationStatistics{};
     startTime = chrono::steady_clock::now();
+    lastMemoryCheck = startTime;
+    cachedPeakMemory = getPeakMemoryBytes();
 }
 
 // Select an algorithm based on graph size and density
@@ -46,7 +56,8 @@ double MetaOptimizer::getElapsedTimeMs() const {
 // Check whether computational resources are still available
 bool MetaOptimizer::isBudgetAvailable() const {
     return getElapsedTimeMs() < budget.maxExecutionTimeMs
-        && statistics.exploredNodes < budget.maxExploredNodes;
+        && statistics.exploredNodes < budget.maxExploredNodes
+        && isMemoryAvailable();
 }
 // Record a finished or interrupted search
 void MetaOptimizer::recordSearch(size_t exploredNodes) {
@@ -57,7 +68,8 @@ void MetaOptimizer::recordSearch(size_t exploredNodes) {
     statistics.budgetExceeded =
         statistics.budgetExceeded ||
         statistics.executionTimeMs > budget.maxExecutionTimeMs ||
-        statistics.exploredNodes > budget.maxExploredNodes;
+        statistics.exploredNodes > budget.maxExploredNodes ||
+        !isMemoryAvailable();
 }
 
 // Return current optimization statistics
@@ -69,7 +81,8 @@ OptimizationStatistics MetaOptimizer::getStatistics() const {
     result.budgetExceeded =
         result.budgetExceeded ||
         result.executionTimeMs > budget.maxExecutionTimeMs ||
-        result.exploredNodes > budget.maxExploredNodes;
+        result.exploredNodes > budget.maxExploredNodes ||
+        getPeakMemoryBytes() > budget.maxMemoryBytes;
 
     return result;
 }
@@ -105,6 +118,11 @@ void MetaOptimizer::displayStatistics() const {
     cout << "Time budget: "
         << budget.maxExecutionTimeMs << " ms\n";
 
+    cout << "Peak process memory (MiB): "
+        << getPeakMemoryBytes() / (1024.0 * 1024.0) << "\n";
+    cout << "Memory budget (MiB): "
+        << budget.maxMemoryBytes / (1024.0 * 1024.0) << "\n";
+
     cout << "Budget exceeded: "
         << (result.budgetExceeded ? "YES" : "NO")
         << "\n";
@@ -127,10 +145,40 @@ bool MetaOptimizer::tryExploreNode() {
 
 // Check the time limit independently of the node limit
 bool MetaOptimizer::isTimeAvailable() const {
-    return getElapsedTimeMs() < budget.maxExecutionTimeMs;
+    return getElapsedTimeMs() < budget.maxExecutionTimeMs && isMemoryAvailable();
 }
 
 // Mark a search as interrupted by the computational budget
 void MetaOptimizer::markBudgetExceeded() {
     statistics.budgetExceeded = true;
+}
+
+// Query OS-reported peak resident memory; Windows and Linux use different units.
+size_t MetaOptimizer::getPeakMemoryBytes() {
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb = sizeof(counters);
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+        return counters.PeakWorkingSetSize;
+#else
+    struct rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+#ifdef __APPLE__
+        return static_cast<size_t>(usage.ru_maxrss);
+#else
+        return static_cast<size_t>(usage.ru_maxrss) * 1024;
+#endif
+    }
+#endif
+    return 0;
+}
+
+// Sample at most once per 2 ms to avoid an OS call on every graph edge.
+bool MetaOptimizer::isMemoryAvailable() const {
+    auto now = chrono::steady_clock::now();
+    if (now - lastMemoryCheck >= chrono::milliseconds(2)) {
+        cachedPeakMemory = getPeakMemoryBytes();
+        lastMemoryCheck = now;
+    }
+    return cachedPeakMemory != 0 && cachedPeakMemory <= budget.maxMemoryBytes;
 }
