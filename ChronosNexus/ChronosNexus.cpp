@@ -133,6 +133,12 @@ int main()
     // Display galaxy
     galaxy.displayGalaxy();
 
+    // Shared budget for the primary planning workflow.
+    ComputationalBudget systemBudget;
+    systemBudget.maxExecutionTimeMs = 5000.0;
+    systemBudget.maxExploredNodes = 1000000;
+    MetaOptimizer systemOptimizer(systemBudget);
+
     cout << "\n===== OPTIMAL ROUTE =====\n";
 
     RouteWeights weights;
@@ -144,7 +150,7 @@ int main()
     weights.reliability = 50.0;
 
     PathResult result = RoutePlanner::findOptimalRoute(
-        galaxy, 0, 2, weights);
+        galaxy, 0, 2, weights, &systemOptimizer);
 
     if (result.found)
     {
@@ -253,7 +259,7 @@ int main()
         ResourceAllocator::allocateResources(
             galaxy,
             ResourceType::Food,
-            distanceWeights);
+            distanceWeights, &systemOptimizer);
 
     const auto& allPlanets = galaxy.getPlanets();
 
@@ -290,200 +296,6 @@ int main()
     ResourcePredictor::displayResults(
         predictionResult
     );
-
-    // Test advanced dynamic events on an independent galaxy
-    cout << "\n===== ADVANCED DYNAMIC EVENTS TEST =====\n";
-
-    Galaxy dynamicTestGalaxy = galaxy;
-    EventManager dynamicTestManager;
-
-    // Test 1: Pirate attack
-    DynamicEvent pirateEvent;
-    pirateEvent.id = 100;
-    pirateEvent.type = EventType::PirateAttack;
-    pirateEvent.routeId = 0;
-    pirateEvent.value = 0.30;
-    pirateEvent.description = "Pirate attack near Mars";
-
-    bool piratePassed =
-        dynamicTestManager.applyEvent(
-            dynamicTestGalaxy, pirateEvent);
-
-    // Test 2: Resource production decrease
-    DynamicEvent productionEvent;
-    productionEvent.id = 101;
-    productionEvent.type =
-        EventType::ResourceProductionDecrease;
-
-    productionEvent.planetId = 0;
-    productionEvent.resourceType = ResourceType::Food;
-    productionEvent.value = 0.50;
-
-    bool productionPassed =
-        dynamicTestManager.applyEvent(
-            dynamicTestGalaxy, productionEvent);
-
-    // Test 3: Population increase
-    DynamicEvent populationEvent;
-    populationEvent.id = 102;
-    populationEvent.type = EventType::PopulationIncrease;
-    populationEvent.planetId = 1;
-    populationEvent.value = 0.20;
-
-    bool populationPassed =
-        dynamicTestManager.applyEvent(
-            dynamicTestGalaxy, populationEvent);
-
-    // Test 4: Resource unavailable
-    DynamicEvent unavailableEvent;
-    unavailableEvent.id = 103;
-    unavailableEvent.type = EventType::ResourceUnavailable;
-    unavailableEvent.planetId = 2;
-    unavailableEvent.resourceType = ResourceType::Food;
-
-    bool unavailablePassed =
-        dynamicTestManager.applyEvent(
-            dynamicTestGalaxy, unavailableEvent);
-
-    // Verify actual changes
-    const auto& testPlanets =
-        dynamicTestGalaxy.getPlanets();
-
-    piratePassed = piratePassed &&
-        std::abs(dynamicTestGalaxy.getAdjacencyList()[0][0].risk
-            - 0.40) < 1e-9;
-
-    productionPassed = productionPassed &&
-        std::abs(testPlanets[0].resources[0].productionRate
-            - 50.0) < 1e-9;
-
-    populationPassed = populationPassed &&
-        testPlanets[1].population ==
-        static_cast<decltype(testPlanets[1].population)>(
-            galaxy.getPlanets()[1].population * 1.2L) &&
-        std::abs(testPlanets[1].resources[0].consumptionRate
-            - 96.0) < 1e-9;
-
-    unavailablePassed = unavailablePassed &&
-        testPlanets[2].resources[0].quantity == 0 &&
-        testPlanets[2].resources[0].productionRate == 0;
-
-    // Display validation results
-    cout << "\nPirate attack: "
-        << (piratePassed ? "PASSED" : "FAILED") << endl;
-
-    cout << "Production decrease: "
-        << (productionPassed ? "PASSED" : "FAILED") << endl;
-
-    cout << "Population increase: "
-        << (populationPassed ? "PASSED" : "FAILED") << endl;
-
-    cout << "Resource unavailable: "
-        << (unavailablePassed ? "PASSED" : "FAILED") << endl;
-
-    cout << "Overall event validation: "
-        << (piratePassed && productionPassed &&
-            populationPassed && unavailablePassed
-            ? "PASSED" : "FAILED") << endl;
-
-    // Recalculate shortages after dynamic events
-    PredictionResult dynamicPredictions =
-        ResourcePredictor::predictGalaxy(
-            dynamicTestGalaxy, 30.0);
-
-    ResourcePredictor::displayResults(
-        dynamicPredictions);
-
-    // Test incremental replanning after a route risk increase
-    cout << "\n===== RISK-BASED REPLANNING TEST =====\n";
-
-    Galaxy riskTestGalaxy = galaxy;
-
-    RouteWeights riskTestWeights;
-
-    riskTestWeights.distance = 1.0;
-    riskTestWeights.fuel = 0.0;
-    riskTestWeights.time = 0.0;
-    riskTestWeights.risk = 100.0;
-    riskTestWeights.reliability = 0.0;
-
-    RoutePlan riskPlan;
-    riskPlan.id = 1;
-    riskPlan.source = 0;
-    riskPlan.destination = 2;
-    riskPlan.weights = riskTestWeights;
-
-    riskPlan.result = RoutePlanner::findOptimalRoute(
-        riskTestGalaxy,
-        riskPlan.source,
-        riskPlan.destination,
-        riskPlan.weights
-    );
-
-    vector<RoutePlan> riskPlans = { riskPlan };
-
-    IncrementalReplanner riskReplanner;
-    riskReplanner.buildIndex(riskPlans);
-
-    // Increase the risk of the Earth-Mars route
-    DynamicEvent riskEvent;
-    riskEvent.id = 104;
-    riskEvent.type = EventType::RouteRiskIncrease;
-    riskEvent.routeId = 0;
-    riskEvent.value = 0.90;
-    riskEvent.description = "Critical route risk increase";
-
-    EventManager riskEventManager;
-
-    bool riskApplied = riskEventManager.applyEvent(
-        riskTestGalaxy,
-        riskEvent
-    );
-
-    ReplanningStatistics riskStats =
-        riskReplanner.replanIndexedRoutes(
-            riskTestGalaxy,
-            riskPlans,
-            riskEvent
-        );
-
-    // Compare against a fresh optimal route
-    PathResult expectedRiskRoute =
-        RoutePlanner::findOptimalRoute(
-            riskTestGalaxy,
-            0,
-            2,
-            riskTestWeights
-        );
-
-    bool riskReplanningPassed =
-        riskApplied &&
-        riskStats.affectedPlans == 1 &&
-        riskStats.replannedRoutes == 1 &&
-        riskPlans[0].result.found &&
-        expectedRiskRoute.found &&
-        riskPlans[0].result.routeIds !=
-        riskPlan.result.routeIds &&
-        std::abs(
-            riskPlans[0].result.totalCost -
-            expectedRiskRoute.totalCost
-        ) < 1e-9;
-
-    cout << "Original route cost: "
-        << riskPlan.result.totalCost << endl;
-
-    cout << "Updated route cost: "
-        << riskPlans[0].result.totalCost << endl;
-
-    cout << "Affected plans: "
-        << riskStats.affectedPlans << endl;
-
-    cout << "Replanned routes: "
-        << riskStats.replannedRoutes << endl;
-
-    cout << "Risk-based replanning: "
-        << (riskReplanningPassed ? "PASSED" : "FAILED")
-        << endl;
 
     // Create spacecrafts
     Spacecraft ship1;
@@ -561,7 +373,7 @@ int main()
     vector<Mission> missions = {
         mission1, mission2, mission3
     };
-    
+
     cout << "\n===== MISSION SCHEDULING =====\n";
 
     ScheduleResult schedule =
@@ -569,7 +381,7 @@ int main()
             galaxy,
             spacecrafts,
             missions,
-            distanceWeights);
+            distanceWeights, &systemOptimizer);
 
     // Create a separate galaxy for resource planning
     Galaxy planningGalaxy = galaxy;
@@ -644,7 +456,8 @@ int main()
             proactiveSpacecrafts,
             distanceWeights,
             30.0,
-            10000
+            10000,
+            &systemOptimizer
         );
     ProactiveSupplyPlanner::displayResults(
         proactiveResult
@@ -826,6 +639,41 @@ int main()
 
     cout << "Total construction time: "
         << development.totalConstructionTime << endl;
+
+    // Replan the primary route after a simulated dynamic event.
+    // Use a copy so the original mission schedule remains a pre-event plan.
+    Galaxy sharedEventGalaxy = galaxy;
+    vector<RoutePlan> sharedPlans;
+    ReplanningStatistics sharedReplanning;
+    if (result.found && !result.routeIds.empty())
+    {
+        RoutePlan sharedPlan;
+        sharedPlan.id = 0;
+        sharedPlan.source = 0;
+        sharedPlan.destination = 2;
+        sharedPlan.weights = weights;
+        sharedPlan.result = result;
+        sharedPlans.push_back(sharedPlan);
+        IncrementalReplanner sharedReplanner;
+        sharedReplanner.buildIndex(sharedPlans);
+        DynamicEvent sharedEvent;
+        sharedEvent.type = EventType::RouteBlocked;
+        sharedEvent.routeId = result.routeIds.front();
+        if (sharedEventGalaxy.setRouteAvailability(sharedEvent.routeId, false))
+        {
+            sharedReplanning = sharedReplanner.replanIndexedRoutes(
+                sharedEventGalaxy, sharedPlans, sharedEvent,
+                nullptr, &systemOptimizer);
+        }
+    }
+    const auto systemStats = systemOptimizer.getStatistics();
+    cout << "\n===== SHARED SYSTEM BUDGET =====\n";
+    cout << "Pending route plans (not executable): "
+        << sharedReplanning.pendingPlans << endl;
+    cout << "Allocation interrupted: " << allocation.budgetExceeded << endl;
+    cout << "Scheduling interrupted: " << schedule.budgetExceeded << endl;
+    cout << "Proactive planning interrupted: " << proactiveResult.budgetExceeded << endl;
+    systemOptimizer.displayStatistics();
 
     // Prepare civilization performance indicators
     CivilizationMetrics civilizationMetrics;
@@ -1080,9 +928,7 @@ int main()
 
     // Calculate measured prediction and supply planning time
     double civilizationPlanningTime =
-        predictionResult.executionTime +
-        updatedPredictions.executionTime +
-        proactiveResult.executionTime;
+        systemStats.executionTimeMs;
 
     // Computational time reference in milliseconds
     const double computationTimeReference = 1000.0;
@@ -1103,6 +949,200 @@ int main()
         civilizationMetrics,
         civilizationResult
     );
+
+    // Test advanced dynamic events on an independent galaxy
+    cout << "\n===== ADVANCED DYNAMIC EVENTS TEST =====\n";
+
+    Galaxy dynamicTestGalaxy = galaxy;
+    EventManager dynamicTestManager;
+
+    // Test 1: Pirate attack
+    DynamicEvent pirateEvent;
+    pirateEvent.id = 100;
+    pirateEvent.type = EventType::PirateAttack;
+    pirateEvent.routeId = 0;
+    pirateEvent.value = 0.30;
+    pirateEvent.description = "Pirate attack near Mars";
+
+    bool piratePassed =
+        dynamicTestManager.applyEvent(
+            dynamicTestGalaxy, pirateEvent);
+
+    // Test 2: Resource production decrease
+    DynamicEvent productionEvent;
+    productionEvent.id = 101;
+    productionEvent.type =
+        EventType::ResourceProductionDecrease;
+
+    productionEvent.planetId = 0;
+    productionEvent.resourceType = ResourceType::Food;
+    productionEvent.value = 0.50;
+
+    bool productionPassed =
+        dynamicTestManager.applyEvent(
+            dynamicTestGalaxy, productionEvent);
+
+    // Test 3: Population increase
+    DynamicEvent populationEvent;
+    populationEvent.id = 102;
+    populationEvent.type = EventType::PopulationIncrease;
+    populationEvent.planetId = 1;
+    populationEvent.value = 0.20;
+
+    bool populationPassed =
+        dynamicTestManager.applyEvent(
+            dynamicTestGalaxy, populationEvent);
+
+    // Test 4: Resource unavailable
+    DynamicEvent unavailableEvent;
+    unavailableEvent.id = 103;
+    unavailableEvent.type = EventType::ResourceUnavailable;
+    unavailableEvent.planetId = 2;
+    unavailableEvent.resourceType = ResourceType::Food;
+
+    bool unavailablePassed =
+        dynamicTestManager.applyEvent(
+            dynamicTestGalaxy, unavailableEvent);
+
+    // Verify actual changes
+    const auto& testPlanets =
+        dynamicTestGalaxy.getPlanets();
+
+    piratePassed = piratePassed &&
+        std::abs(dynamicTestGalaxy.getAdjacencyList()[0][0].risk
+            - 0.40) < 1e-9;
+
+    productionPassed = productionPassed &&
+        std::abs(testPlanets[0].resources[0].productionRate
+            - 50.0) < 1e-9;
+
+    populationPassed = populationPassed &&
+        testPlanets[1].population ==
+        static_cast<decltype(testPlanets[1].population)>(
+            galaxy.getPlanets()[1].population * 1.2L) &&
+        std::abs(testPlanets[1].resources[0].consumptionRate
+            - 96.0) < 1e-9;
+
+    unavailablePassed = unavailablePassed &&
+        testPlanets[2].resources[0].quantity == 0 &&
+        testPlanets[2].resources[0].productionRate == 0;
+
+    // Display validation results
+    cout << "\nPirate attack: "
+        << (piratePassed ? "PASSED" : "FAILED") << endl;
+
+    cout << "Production decrease: "
+        << (productionPassed ? "PASSED" : "FAILED") << endl;
+
+    cout << "Population increase: "
+        << (populationPassed ? "PASSED" : "FAILED") << endl;
+
+    cout << "Resource unavailable: "
+        << (unavailablePassed ? "PASSED" : "FAILED") << endl;
+
+    cout << "Overall event validation: "
+        << (piratePassed && productionPassed &&
+            populationPassed && unavailablePassed
+            ? "PASSED" : "FAILED") << endl;
+
+    // Recalculate shortages after dynamic events
+    PredictionResult dynamicPredictions =
+        ResourcePredictor::predictGalaxy(
+            dynamicTestGalaxy, 30.0);
+
+    ResourcePredictor::displayResults(
+        dynamicPredictions);
+
+    // Test incremental replanning after a route risk increase
+    cout << "\n===== RISK-BASED REPLANNING TEST =====\n";
+
+    Galaxy riskTestGalaxy = galaxy;
+
+    RouteWeights riskTestWeights;
+
+    riskTestWeights.distance = 1.0;
+    riskTestWeights.fuel = 0.0;
+    riskTestWeights.time = 0.0;
+    riskTestWeights.risk = 100.0;
+    riskTestWeights.reliability = 0.0;
+
+    RoutePlan riskPlan;
+    riskPlan.id = 1;
+    riskPlan.source = 0;
+    riskPlan.destination = 2;
+    riskPlan.weights = riskTestWeights;
+
+    riskPlan.result = RoutePlanner::findOptimalRoute(
+        riskTestGalaxy,
+        riskPlan.source,
+        riskPlan.destination,
+        riskPlan.weights
+    );
+
+    vector<RoutePlan> riskPlans = { riskPlan };
+
+    IncrementalReplanner riskReplanner;
+    riskReplanner.buildIndex(riskPlans);
+
+    // Increase the risk of the Earth-Mars route
+    DynamicEvent riskEvent;
+    riskEvent.id = 104;
+    riskEvent.type = EventType::RouteRiskIncrease;
+    riskEvent.routeId = 0;
+    riskEvent.value = 0.90;
+    riskEvent.description = "Critical route risk increase";
+
+    EventManager riskEventManager;
+
+    bool riskApplied = riskEventManager.applyEvent(
+        riskTestGalaxy,
+        riskEvent
+    );
+
+    ReplanningStatistics riskStats =
+        riskReplanner.replanIndexedRoutes(
+            riskTestGalaxy,
+            riskPlans,
+            riskEvent
+        );
+
+    // Compare against a fresh optimal route
+    PathResult expectedRiskRoute =
+        RoutePlanner::findOptimalRoute(
+            riskTestGalaxy,
+            0,
+            2,
+            riskTestWeights
+        );
+
+    bool riskReplanningPassed =
+        riskApplied &&
+        riskStats.affectedPlans == 1 &&
+        riskStats.replannedRoutes == 1 &&
+        riskPlans[0].result.found &&
+        expectedRiskRoute.found &&
+        riskPlans[0].result.routeIds !=
+        riskPlan.result.routeIds &&
+        std::abs(
+            riskPlans[0].result.totalCost -
+            expectedRiskRoute.totalCost
+        ) < 1e-9;
+
+    cout << "Original route cost: "
+        << riskPlan.result.totalCost << endl;
+
+    cout << "Updated route cost: "
+        << riskPlans[0].result.totalCost << endl;
+
+    cout << "Affected plans: "
+        << riskStats.affectedPlans << endl;
+
+    cout << "Replanned routes: "
+        << riskStats.replannedRoutes << endl;
+
+    cout << "Risk-based replanning: "
+        << (riskReplanningPassed ? "PASSED" : "FAILED")
+        << endl;
 
     cout << "\n===== RESOURCE ALLOCATION BUDGET TEST =====\n";
 
@@ -1955,132 +1995,132 @@ int main()
                 );
 
             // Execute optimized indexed replanning
-ReplanningStatistics indexedStats =
-    indexedReplanner.replanIndexedRoutes(
-        eventGalaxy,
-        indexedPlans,
-        blockedEvent
-    );
+            ReplanningStatistics indexedStats =
+                indexedReplanner.replanIndexedRoutes(
+                    eventGalaxy,
+                    indexedPlans,
+                    blockedEvent
+                );
 
-// Verify that both algorithms produce equal results
-bool sameResults = true;
+            // Verify that both algorithms produce equal results
+            bool sameResults = true;
 
-for (size_t i = 0; i < routePlans.size(); i++)
-{
-    const PathResult& original = routePlans[i].result;
-    const PathResult& optimized = indexedPlans[i].result;
+            for (size_t i = 0; i < routePlans.size(); i++)
+            {
+                const PathResult& original = routePlans[i].result;
+                const PathResult& optimized = indexedPlans[i].result;
 
-    if (original.found != optimized.found ||
-        original.path != optimized.path ||
-        original.routeIds != optimized.routeIds ||
-        original.totalCost != optimized.totalCost)
-    {
-        sameResults = false;
-        break;
-    }
-}
+                if (original.found != optimized.found ||
+                    original.path != optimized.path ||
+                    original.routeIds != optimized.routeIds ||
+                    original.totalCost != optimized.totalCost)
+                {
+                    sameResults = false;
+                    break;
+                }
+            }
 
-cout << "\n===== INDEXED REPLANNING =====\n";
+            cout << "\n===== INDEXED REPLANNING =====\n";
 
-cout << "Total plans: "
-     << indexedStats.totalPlans << endl;
+            cout << "Total plans: "
+                << indexedStats.totalPlans << endl;
 
-cout << "Affected plans: "
-     << indexedStats.affectedPlans << endl;
+            cout << "Affected plans: "
+                << indexedStats.affectedPlans << endl;
 
-cout << "Unchanged plans: "
-     << indexedStats.unchangedPlans << endl;
+            cout << "Unchanged plans: "
+                << indexedStats.unchangedPlans << endl;
 
-cout << "Replanned routes: "
-     << indexedStats.replannedRoutes << endl;
+            cout << "Replanned routes: "
+                << indexedStats.replannedRoutes << endl;
 
-cout << "Failed routes: "
-     << indexedStats.failedRoutes << endl;
+            cout << "Failed routes: "
+                << indexedStats.failedRoutes << endl;
 
-cout << "\n===== PERFORMANCE COMPARISON =====\n";
+            cout << "\n===== PERFORMANCE COMPARISON =====\n";
 
-cout << "Selective replanning: "
-     << stats.executionTime << " ms" << endl;
+            cout << "Selective replanning: "
+                << stats.executionTime << " ms" << endl;
 
-cout << "Indexed replanning: "
-     << indexedStats.executionTime << " ms" << endl;
+            cout << "Indexed replanning: "
+                << indexedStats.executionTime << " ms" << endl;
 
-// Test a second event using the updated reverse index
-Galaxy secondGalaxy = eventGalaxy;
+            // Test a second event using the updated reverse index
+            Galaxy secondGalaxy = eventGalaxy;
 
-vector<RoutePlan> secondPlans = indexedPlans;
+            vector<RoutePlan> secondPlans = indexedPlans;
 
-IncrementalReplanner secondReplanner =
-indexedReplanner;
+            IncrementalReplanner secondReplanner =
+                indexedReplanner;
 
-DynamicEvent secondEvent = blockedEvent;
+            DynamicEvent secondEvent = blockedEvent;
 
-secondEvent.id = 2;
-secondEvent.eventTime = 10;
-secondEvent.sourcePlanet = 1;
-secondEvent.destinationPlanet = 2;
+            secondEvent.id = 2;
+            secondEvent.eventTime = 10;
+            secondEvent.sourcePlanet = 1;
+            secondEvent.destinationPlanet = 2;
 
-secondEvent.description =
-"Route from Mars to Jupiter is blocked";
+            secondEvent.description =
+                "Route from Mars to Jupiter is blocked";
 
-if (secondPlans[2].result.found &&
-    !secondPlans[2].result.routeIds.empty())
-{
-    secondEvent.routeId =
-        secondPlans[2].result.routeIds[0];
+            if (secondPlans[2].result.found &&
+                !secondPlans[2].result.routeIds.empty())
+            {
+                secondEvent.routeId =
+                    secondPlans[2].result.routeIds[0];
 
-    if (eventManager.applyEvent(
-        secondGalaxy, secondEvent))
-    {
-        ReplanningStatistics secondStats =
-            secondReplanner.replanIndexedRoutes(
-                secondGalaxy,
-                secondPlans,
-                secondEvent
-            );
+                if (eventManager.applyEvent(
+                    secondGalaxy, secondEvent))
+                {
+                    ReplanningStatistics secondStats =
+                        secondReplanner.replanIndexedRoutes(
+                            secondGalaxy,
+                            secondPlans,
+                            secondEvent
+                        );
 
-        cout << "\n===== SECOND EVENT TEST =====\n";
+                    cout << "\n===== SECOND EVENT TEST =====\n";
 
-        cout << "Total plans: "
-            << secondStats.totalPlans << endl;
+                    cout << "Total plans: "
+                        << secondStats.totalPlans << endl;
 
-        cout << "Affected plans: "
-            << secondStats.affectedPlans << endl;
+                    cout << "Affected plans: "
+                        << secondStats.affectedPlans << endl;
 
-        cout << "Unchanged plans: "
-            << secondStats.unchangedPlans << endl;
+                    cout << "Unchanged plans: "
+                        << secondStats.unchangedPlans << endl;
 
-        cout << "Replanned routes: "
-            << secondStats.replannedRoutes << endl;
+                    cout << "Replanned routes: "
+                        << secondStats.replannedRoutes << endl;
 
-        cout << "Failed routes: "
-            << secondStats.failedRoutes << endl;
+                    cout << "Failed routes: "
+                        << secondStats.failedRoutes << endl;
 
-        cout << "Execution time: "
-            << secondStats.executionTime
-            << " ms" << endl;
-    }
-}
+                    cout << "Execution time: "
+                        << secondStats.executionTime
+                        << " ms" << endl;
+                }
+            }
 
-cout << "Results match: "
-     << (sameResults ? "YES" : "NO") << endl;
+            cout << "Results match: "
+                << (sameResults ? "YES" : "NO") << endl;
 
-BenchmarkResult benchmarkResult =
-PerformanceBenchmark::runBenchmark(
-    benchmarkGalaxy,
-    benchmarkPlans,
-    blockedEvent
-);
+            BenchmarkResult benchmarkResult =
+                PerformanceBenchmark::runBenchmark(
+                    benchmarkGalaxy,
+                    benchmarkPlans,
+                    blockedEvent
+                );
 
-PerformanceBenchmark::displayResults(benchmarkResult);
+            PerformanceBenchmark::displayResults(benchmarkResult);
 
-if (indexedStats.executionTime > 0)
-{
-    cout << "Speedup: "
-         << stats.executionTime /
-            indexedStats.executionTime
-         << "x" << endl;
-}
+            if (indexedStats.executionTime > 0)
+            {
+                cout << "Speedup: "
+                    << stats.executionTime /
+                    indexedStats.executionTime
+                    << "x" << endl;
+            }
 
             cout << "\nTotal plans: "
                 << stats.totalPlans << endl;
@@ -2418,10 +2458,10 @@ if (indexedStats.executionTime > 0)
                 );
             }
         }
-} 
+    }
 
-// Execute route planner correctness tests
-RoutePlannerTests::runAllTests();
+    // Execute route planner correctness tests
+    RoutePlannerTests::runAllTests();
 
     return 0;
 }
