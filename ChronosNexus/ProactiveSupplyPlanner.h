@@ -7,6 +7,7 @@
 #include "Mission.h"
 #include "Spacecraft.h"
 #include "RoutePlanner.h"
+#include "MetaOptimizer.h"
 
 // Represents a planned proactive resource delivery
 struct ProactiveDelivery
@@ -45,6 +46,9 @@ struct ProactiveSupplyResult
     double remainingShortage = 0;
 
     double executionTime = 0;
+
+    // Indicates whether proactive planning was interrupted
+    bool budgetExceeded = false;
 };
 
 // Converts predicted shortages into supply missions
@@ -58,7 +62,8 @@ public:
         const std::vector<Spacecraft>& spacecrafts,
         const RouteWeights& weights,
         double forecastDays = 30.0,
-        int firstMissionId = 10000
+        int firstMissionId = 10000,
+        MetaOptimizer* optimizer = nullptr
     );
 
     static void displayResults(

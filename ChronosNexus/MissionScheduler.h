@@ -5,6 +5,7 @@
 #include "Spacecraft.h"
 #include "Mission.h"
 #include "RoutePlanner.h"
+#include "MetaOptimizer.h"
 
 struct MissionAssignment
 {
@@ -30,6 +31,9 @@ struct ScheduleResult
 
     double totalCost = 0;
     double totalFuelUsed = 0;
+
+    // Indicates whether scheduling was interrupted
+    bool budgetExceeded = false;
 };
 
 class MissionScheduler
@@ -39,6 +43,7 @@ public:
         const Galaxy& galaxy,
         std::vector<Spacecraft> spacecrafts,
         std::vector<Mission> missions,
-        const RouteWeights& weights
+        const RouteWeights& weights,
+        MetaOptimizer* optimizer = nullptr
     );
 };

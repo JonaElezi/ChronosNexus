@@ -17,7 +17,8 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
     const vector<Spacecraft>& spacecrafts,
     const RouteWeights& weights,
     double forecastDays,
-    int firstMissionId)
+    int firstMissionId,
+    MetaOptimizer* optimizer)
 {
     if (!isfinite(forecastDays) || forecastDays < 0)
         throw invalid_argument("Invalid forecast horizon.");
@@ -78,14 +79,13 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
     vector<double> required;
     vector<double> scheduled;
 
+    // Register all shortages before starting optimization
     for (const ShortagePrediction& prediction :
         orderedPredictions)
     {
         if (!prediction.shortageExpected ||
             prediction.recommendedSupply <= 0)
             continue;
-
-        size_t shortageIndex = required.size();
 
         required.push_back(prediction.recommendedSupply);
         scheduled.push_back(0.0);
@@ -94,6 +94,26 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
 
         result.totalRequiredSupply +=
             prediction.recommendedSupply;
+    }
+
+    size_t nextShortageIndex = 0;
+
+    // Process shortages within the computational budget
+    for (const ShortagePrediction& prediction :
+        orderedPredictions)
+    {
+        if (!prediction.shortageExpected ||
+            prediction.recommendedSupply <= 0)
+            continue;
+
+        if (optimizer && !optimizer->isBudgetAvailable())
+        {
+            optimizer->markBudgetExceeded();
+            result.budgetExceeded = true;
+            break;
+        }
+
+        size_t shortageIndex = nextShortageIndex++;
 
         double remaining = prediction.recommendedSupply;
 
@@ -137,13 +157,22 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
 
             double shipCapacity = 0;
 
+            // Search for supply routes using the shared budget
             PathResult route =
                 RoutePlanner::findOptimalRoute(
                     galaxy,
                     planet.id,
                     prediction.planetId,
-                    weights
+                    weights,
+                    optimizer
                 );
+
+            // Stop candidate exploration if the budget is exhausted
+            if (route.budgetExceeded)
+            {
+                result.budgetExceeded = true;
+                break;
+            }
 
             if (!route.found)
                 continue;
@@ -151,6 +180,14 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
             // Identify spacecraft capable of this delivery
             for (const Spacecraft& ship : spacecrafts)
             {
+                // Check the time budget during spacecraft selection
+                if (optimizer && !optimizer->isTimeAvailable())
+                {
+                    optimizer->markBudgetExceeded();
+                    result.budgetExceeded = true;
+                    break;
+                }
+
                 if (!ship.available ||
                     ship.currentLocation != planet.id ||
                     ship.speed <= 0 ||
@@ -168,6 +205,12 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
                     shipCapacity,
                     ship.cargoCapacity
                 );
+            }
+
+            // Stop candidate processing after budget interruption
+            if (result.budgetExceeded)
+            {
+                break;
             }
 
             if (shipCapacity <= 0)
@@ -215,6 +258,12 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
             );
         }
 
+        // Stop generating missions after budget interruption
+        if (result.budgetExceeded)
+        {
+            break;
+        }
+
         // Prefer lower-cost supply routes
         sort(
             candidates.begin(),
@@ -242,6 +291,14 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
             while (remaining > 1e-9 &&
                 available > 1e-9)
             {
+                // Check time budget during mission generation
+                if (optimizer && !optimizer->isTimeAvailable())
+                {
+                    optimizer->markBudgetExceeded();
+                    result.budgetExceeded = true;
+                    break;
+                }
+
                 double amount = min(
                     remaining,
                     min(available, candidate.capacity)
@@ -300,18 +357,32 @@ ProactiveSupplyResult ProactiveSupplyPlanner::planSupplies(
                 result.totalPlannedSupply += amount;
             }
 
-            if (remaining <= 1e-9)
+            // Stop allocation when the budget is exhausted
+            if (result.budgetExceeded || remaining <= 1e-9)
                 break;
         }
-    }
 
-    // Schedule generated missions using the existing scheduler
+        // Stop processing further shortages
+        if (result.budgetExceeded)
+        {
+            break;
+        }
+}
+
+    // Schedule generated missions using the shared budget
     result.schedule = MissionScheduler::scheduleMissions(
         galaxy,
         spacecrafts,
         result.missions,
-        weights
+        weights,
+        optimizer
     );
+
+    // Propagate budget interruption from mission scheduling
+    if (result.schedule.budgetExceeded)
+    {
+        result.budgetExceeded = true;
+    }
 
     // Map mission IDs to cargo amounts
     map<int, double> missionAmounts;

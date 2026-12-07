@@ -1,6 +1,7 @@
 #include "IncrementalReplanner.h"
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 using namespace std;
 
@@ -35,7 +36,8 @@ ReplanningStatistics
 IncrementalReplanner::replanAffectedRoutes(
     const Galaxy& galaxy,
     vector<RoutePlan>& plans,
-    const DynamicEvent& event)
+    const DynamicEvent& event,
+    MetaOptimizer* optimizer)
 {
     auto start = chrono::steady_clock::now();
 
@@ -53,12 +55,37 @@ IncrementalReplanner::replanAffectedRoutes(
 
         stats.affectedPlans++;
 
-        plan.result = RoutePlanner::findOptimalRoute(
-            galaxy,
-            plan.source,
-            plan.destination,
-            plan.weights
-        );
+        // Preserve affected plans when the budget is exhausted
+        if (optimizer && !optimizer->isBudgetAvailable())
+        {
+            optimizer->markBudgetExceeded();
+
+            stats.budgetExceeded = true;
+            stats.pendingPlans++;
+
+            continue;
+        }
+
+        // Calculate the new path before replacing the old one
+        PathResult newResult =
+            RoutePlanner::findOptimalRoute(
+                galaxy,
+                plan.source,
+                plan.destination,
+                plan.weights,
+                optimizer
+            );
+
+        // Interrupted searches are not failed routes
+        if (newResult.budgetExceeded)
+        {
+            stats.budgetExceeded = true;
+            stats.pendingPlans++;
+
+            continue;
+        }
+
+        plan.result = move(newResult);
 
         if (plan.result.found)
         {
@@ -126,13 +153,14 @@ void IncrementalReplanner::buildIndex(
     }
 }
 
-// Optimized incremental replanning
+// Optimized incremental replanning with budget control
 ReplanningStatistics
 IncrementalReplanner::replanIndexedRoutes(
     const Galaxy& galaxy,
     vector<RoutePlan>& plans,
     const DynamicEvent& event,
-    const AdvancedRoutePlanner* advancedPlanner)
+    const AdvancedRoutePlanner* advancedPlanner,
+    MetaOptimizer* optimizer)
 {
     auto start = chrono::steady_clock::now();
 
@@ -141,7 +169,7 @@ IncrementalReplanner::replanIndexedRoutes(
     stats.totalPlans =
         static_cast<int>(plans.size());
 
-    // Handle route-blocking events
+    // Handle events affecting existing routes
     if (event.type == EventType::RouteBlocked ||
         event.type == EventType::WormholeCollapse ||
         event.type == EventType::PirateAttack ||
@@ -157,36 +185,82 @@ IncrementalReplanner::replanIndexedRoutes(
                 it->second.end()
             );
 
-            for (size_t index : affectedIndices)
+            stats.affectedPlans =
+                static_cast<int>(affectedIndices.size());
+
+            // Use deterministic processing order
+            sort(
+                affectedIndices.begin(),
+                affectedIndices.end()
+            );
+
+            for (size_t i = 0;
+                i < affectedIndices.size(); i++)
             {
+                // Stop when the shared budget is exhausted
+                if (optimizer &&
+                    !optimizer->isBudgetAvailable())
+                {
+                    optimizer->markBudgetExceeded();
+
+                    stats.budgetExceeded = true;
+
+                    stats.pendingPlans =
+                        static_cast<int>(
+                            affectedIndices.size() - i
+                            );
+
+                    break;
+                }
+
+                size_t index = affectedIndices[i];
+
                 RoutePlan& plan = plans[index];
 
-                stats.affectedPlans++;
+                PathResult newResult;
 
-                // Remove the previous path from the index
-                removePlan(index, plan.result);
                 // Use adaptive optimization when available
                 if (advancedPlanner != nullptr)
                 {
-                    plan.result =
+                    newResult =
                         advancedPlanner->findAdaptiveRoute(
                             galaxy,
                             plan.source,
                             plan.destination,
-                            plan.weights
+                            plan.weights,
+                            optimizer
                         );
                 }
                 else
                 {
                     // Preserve standard Dijkstra for comparison
-                    plan.result =
+                    newResult =
                         RoutePlanner::findOptimalRoute(
                             galaxy,
                             plan.source,
                             plan.destination,
-                            plan.weights
+                            plan.weights,
+                            optimizer
                         );
                 }
+
+                // Preserve the old path and index if interrupted
+                if (newResult.budgetExceeded)
+                {
+                    stats.budgetExceeded = true;
+
+                    stats.pendingPlans =
+                        static_cast<int>(
+                            affectedIndices.size() - i
+                            );
+
+                    break;
+                }
+
+                // Update the index only after a completed search
+                removePlan(index, plan.result);
+
+                plan.result = move(newResult);
 
                 if (plan.result.found)
                 {

@@ -8,7 +8,8 @@ ScheduleResult MissionScheduler::scheduleMissions(
     const Galaxy& galaxy,
     vector<Spacecraft> spacecrafts,
     vector<Mission> missions,
-    const RouteWeights& weights)
+    const RouteWeights& weights,
+    MetaOptimizer* optimizer)
 {
     ScheduleResult result;
 
@@ -22,23 +23,58 @@ ScheduleResult MissionScheduler::scheduleMissions(
             return a.deadline < b.deadline;
         });
 
-    // Process each mission
-    for (const Mission& mission : missions)
+    // Process each mission within the computational budget
+    for (size_t missionIndex = 0;
+        missionIndex < missions.size();
+        missionIndex++)
     {
+        const Mission& mission = missions[missionIndex];
+
+        // Preserve completed assignments when budget is exhausted
+        if (optimizer && !optimizer->isBudgetAvailable())
+        {
+            optimizer->markBudgetExceeded();
+            result.budgetExceeded = true;
+
+            // Register all remaining missions as unscheduled
+            for (size_t j = missionIndex; j < missions.size(); j++)
+            {
+                result.unscheduledMissions.push_back(missions[j].id);
+                result.unscheduledCount++;
+            }
+
+            return result;
+        }
+
         int bestShip = -1;
 
         double bestCost =
             numeric_limits<double>::infinity();
 
         MissionAssignment bestAssignment;
-
-        // Calculate the route only once per mission
+        // Calculate the route using the shared computational budget
         PathResult route = RoutePlanner::findOptimalRoute(
             galaxy,
             mission.origin,
             mission.destination,
-            weights
+            weights,
+            optimizer
         );
+
+        // Handle interruption during route planning
+        if (route.budgetExceeded)
+        {
+            result.budgetExceeded = true;
+
+            // Preserve previous assignments and register remaining missions
+            for (size_t j = missionIndex; j < missions.size(); j++)
+            {
+                result.unscheduledMissions.push_back(missions[j].id);
+                result.unscheduledCount++;
+            }
+
+            return result;
+        }
 
         if (!route.found)
         {
@@ -90,6 +126,22 @@ ScheduleResult MissionScheduler::scheduleMissions(
         for (int i = 0; i < spacecrafts.size(); i++)
         {
             const Spacecraft& ship = spacecrafts[i];
+
+            // Check the time budget during spacecraft selection
+            if (optimizer && !optimizer->isTimeAvailable())
+            {
+                optimizer->markBudgetExceeded();
+                result.budgetExceeded = true;
+
+                // Register all remaining missions as unscheduled
+                for (size_t j = missionIndex; j < missions.size(); j++)
+                {
+                    result.unscheduledMissions.push_back(missions[j].id);
+                    result.unscheduledCount++;
+                }
+
+                return result;
+            }
 
             if (!ship.available)
                 continue;

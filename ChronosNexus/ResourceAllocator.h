@@ -3,6 +3,7 @@
 #include <vector>
 #include "Galaxy.h"
 #include "RoutePlanner.h"
+#include "MetaOptimizer.h"
 
 struct ResourceTransfer
 {
@@ -24,6 +25,8 @@ struct AllocationResult
     double totalTransferred = 0;
     double totalTransportCost = 0;
     double remainingDeficit = 0;
+    // Indicates whether allocation was interrupted
+    bool budgetExceeded = false;
 };
 
 class ResourceAllocator
@@ -32,6 +35,7 @@ public:
     static AllocationResult allocateResources(
         const Galaxy& galaxy,
         ResourceType type,
-        const RouteWeights& weights
+        const RouteWeights& weights,
+        MetaOptimizer* optimizer = nullptr
     );
 };

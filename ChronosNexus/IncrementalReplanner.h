@@ -8,6 +8,7 @@
 #include "RoutePlanner.h"
 #include "DynamicEvent.h"
 #include "AdvancedRoutePlanner.h"
+#include "MetaOptimizer.h"
 
 struct RoutePlan
 {
@@ -26,6 +27,10 @@ struct ReplanningStatistics
     int unchangedPlans = 0;
     int replannedRoutes = 0;
     int failedRoutes = 0;
+
+    // Track interrupted replanning operations
+    int pendingPlans = 0;
+    bool budgetExceeded = false;
 
     double executionTime = 0;
 };
@@ -69,7 +74,8 @@ public:
     static ReplanningStatistics replanAffectedRoutes(
         const Galaxy& galaxy,
         std::vector<RoutePlan>& plans,
-        const DynamicEvent& event
+        const DynamicEvent& event,
+        MetaOptimizer* optimizer = nullptr
     );
 
     // Optimized indexed replanning algorithm
@@ -77,6 +83,7 @@ public:
         const Galaxy& galaxy,
         std::vector<RoutePlan>& plans,
         const DynamicEvent& event,
-        const AdvancedRoutePlanner* advancedPlanner = nullptr
+        const AdvancedRoutePlanner* advancedPlanner = nullptr,
+        MetaOptimizer* optimizer = nullptr
     );
 };

@@ -18,6 +18,7 @@
 #include "CivilizationScore.h"
 #include "MetaOptimizer.h"
 #include "MissionReplanner.h"
+#include <unordered_set>
 
 using namespace std;
 
@@ -884,7 +885,7 @@ int main()
             for (const auto& assignment :
                 missionSchedule.assignments)
             {
-                for (const auto& ship : spacecrafts)
+                for (const auto& ship : proactiveSpacecrafts)
                 {
                     if (ship.id == assignment.spacecraftId)
                     {
@@ -979,7 +980,18 @@ int main()
             availableSpaceports)
         : 0.0;
 
-    // Estimate population exposed to critical shortages
+    // Identify planets with critical resource shortages
+    unordered_set<int> criticalPlanets;
+
+    for (const auto& prediction : updatedPredictions.predictions)
+    {
+        if (prediction.level == ShortageLevel::Critical)
+        {
+            criticalPlanets.insert(prediction.planetId);
+        }
+    }
+
+    // Calculate population exposed to critical shortages
     double totalPopulation = 0.0;
     double populationAtRisk = 0.0;
 
@@ -987,21 +999,10 @@ int main()
     {
         totalPopulation += planet.population;
 
-        bool criticalShortage = false;
-
-        for (const auto& prediction :
-            updatedPredictions.predictions)
+        if (criticalPlanets.count(planet.id) > 0)
         {
-            if (prediction.planetId == planet.id &&
-                prediction.level == ShortageLevel::Critical)
-            {
-                criticalShortage = true;
-                break;
-            }
-        }
-
-        if (criticalShortage)
             populationAtRisk += planet.population;
+        }
     }
 
     // Estimate population protection
@@ -1051,6 +1052,9 @@ int main()
         totalAvailableFuel += ship.currentFuel;
     }
 
+    // Include the emergency spacecraft's initial fuel
+    totalAvailableFuel += ship3.currentFuel;
+
     double totalConsumedFuel =
         schedule.totalFuelUsed +
         proactiveResult.schedule.totalFuelUsed;
@@ -1099,6 +1103,145 @@ int main()
         civilizationMetrics,
         civilizationResult
     );
+
+    cout << "\n===== RESOURCE ALLOCATION BUDGET TEST =====\n";
+
+    // Test resource allocation with a sufficient budget
+    ComputationalBudget allocationBudget;
+
+    allocationBudget.maxExecutionTimeMs = 5000.0;
+    allocationBudget.maxExploredNodes = 1000;
+
+    MetaOptimizer allocationOptimizer(allocationBudget);
+
+    AllocationResult budgetAllocation =
+        ResourceAllocator::allocateResources(
+            galaxy,
+            ResourceType::Food,
+            distanceWeights,
+            &allocationOptimizer
+        );
+
+    cout << "Total allocated resources: "
+        << budgetAllocation.totalTransferred << endl;
+
+    cout << "Remaining deficit: "
+        << budgetAllocation.remainingDeficit << endl;
+
+    cout << "Normal allocation test: "
+        << (!budgetAllocation.budgetExceeded &&
+            budgetAllocation.totalTransferred > 0
+            ? "PASSED" : "FAILED")
+        << endl;
+
+    allocationOptimizer.displayStatistics();
+
+    // Test allocation with a restricted node budget
+    ComputationalBudget restrictedAllocationBudget;
+
+    restrictedAllocationBudget.maxExecutionTimeMs = 5000.0;
+    restrictedAllocationBudget.maxExploredNodes = 1;
+
+    MetaOptimizer restrictedAllocationOptimizer(
+        restrictedAllocationBudget
+    );
+
+    AllocationResult restrictedAllocation =
+        ResourceAllocator::allocateResources(
+            galaxy,
+            ResourceType::Food,
+            distanceWeights,
+            &restrictedAllocationOptimizer
+        );
+
+    cout << "\n===== RESTRICTED ALLOCATION TEST =====\n";
+
+    cout << "Total allocated resources: "
+        << restrictedAllocation.totalTransferred << endl;
+
+    cout << "Remaining deficit: "
+        << restrictedAllocation.remainingDeficit << endl;
+
+    cout << "Budget interruption test: "
+        << (restrictedAllocation.budgetExceeded &&
+            restrictedAllocationOptimizer
+            .getStatistics().exploredNodes <= 1
+            ? "PASSED" : "FAILED")
+        << endl;
+
+    restrictedAllocationOptimizer.displayStatistics();
+
+    cout << "\n===== MISSION SCHEDULER BUDGET TEST =====\n";
+
+    // Test scheduling with a sufficient computational budget
+    ComputationalBudget schedulingBudget;
+
+    schedulingBudget.maxExecutionTimeMs = 5000.0;
+    schedulingBudget.maxExploredNodes = 1000;
+
+    MetaOptimizer schedulingOptimizer(schedulingBudget);
+
+    ScheduleResult budgetSchedule =
+        MissionScheduler::scheduleMissions(
+            galaxy,
+            spacecrafts,
+            missions,
+            distanceWeights,
+            &schedulingOptimizer
+        );
+
+    cout << "Scheduled missions: "
+        << budgetSchedule.scheduledCount << endl;
+
+    cout << "Unscheduled missions: "
+        << budgetSchedule.unscheduledCount << endl;
+
+    cout << "Normal scheduling test: "
+        << (!budgetSchedule.budgetExceeded &&
+            budgetSchedule.scheduledCount == schedule.scheduledCount &&
+            budgetSchedule.unscheduledCount == schedule.unscheduledCount
+            ? "PASSED" : "FAILED")
+        << endl;
+
+    schedulingOptimizer.displayStatistics();
+
+    // Test scheduling with a restricted node budget
+    ComputationalBudget restrictedSchedulingBudget;
+
+    restrictedSchedulingBudget.maxExecutionTimeMs = 5000.0;
+    restrictedSchedulingBudget.maxExploredNodes = 1;
+
+    MetaOptimizer restrictedSchedulingOptimizer(
+        restrictedSchedulingBudget
+    );
+
+    ScheduleResult restrictedSchedule =
+        MissionScheduler::scheduleMissions(
+            galaxy,
+            spacecrafts,
+            missions,
+            distanceWeights,
+            &restrictedSchedulingOptimizer
+        );
+
+    cout << "\n===== RESTRICTED SCHEDULING TEST =====\n";
+
+    cout << "Scheduled missions: "
+        << restrictedSchedule.scheduledCount << endl;
+
+    cout << "Unscheduled missions: "
+        << restrictedSchedule.unscheduledCount << endl;
+
+    cout << "Scheduling interruption test: "
+        << (restrictedSchedule.budgetExceeded &&
+            restrictedSchedulingOptimizer
+            .getStatistics().exploredNodes <= 1 &&
+            restrictedSchedule.scheduledCount +
+            restrictedSchedule.unscheduledCount == missions.size()
+            ? "PASSED" : "FAILED")
+        << endl;
+
+    restrictedSchedulingOptimizer.displayStatistics();
 
     // Test computational budget management
     cout << "\n===== COMPUTATIONAL BUDGET TEST =====\n";
@@ -1502,6 +1645,224 @@ int main()
         cout << "Mission replanning test: FAILED - No assignments\n";
     }
 
+    // Test proactive supply planning under computational budgets
+    cout << "\n===== PROACTIVE SUPPLY BUDGET TESTS =====\n";
+
+    {
+        PredictionResult budgetPredictions =
+            ResourcePredictor::predictGalaxy(galaxy, 30.0);
+
+        // Test 1: Sufficient computational budget
+        ComputationalBudget normalBudget;
+        normalBudget.maxExecutionTimeMs = 5000.0;
+        normalBudget.maxExploredNodes = 1000;
+
+        MetaOptimizer normalOptimizer(normalBudget);
+
+        ProactiveSupplyResult normalResult =
+            ProactiveSupplyPlanner::planSupplies(
+                galaxy,
+                budgetPredictions,
+                spacecrafts,
+                distanceWeights,
+                30.0,
+                10000,
+                &normalOptimizer
+            );
+
+        bool normalPassed =
+            !normalResult.budgetExceeded &&
+            normalResult.totalScheduledSupply > 0 &&
+            normalResult.totalScheduledSupply <=
+            normalResult.totalRequiredSupply;
+
+        cout << "\n--- Normal Budget Test ---\n";
+
+        cout << "Required supply: "
+            << normalResult.totalRequiredSupply << endl;
+
+        cout << "Scheduled supply: "
+            << normalResult.totalScheduledSupply << endl;
+
+        cout << "Remaining shortage: "
+            << normalResult.remainingShortage << endl;
+
+        cout << "Test: "
+            << (normalPassed ? "PASSED" : "FAILED")
+            << endl;
+
+        normalOptimizer.displayStatistics();
+
+        // Test 2: Restricted computational budget
+        ComputationalBudget restrictedBudget;
+        restrictedBudget.maxExecutionTimeMs = 5000.0;
+        restrictedBudget.maxExploredNodes = 1;
+
+        MetaOptimizer restrictedOptimizer(restrictedBudget);
+
+        ProactiveSupplyResult restrictedResult =
+            ProactiveSupplyPlanner::planSupplies(
+                galaxy,
+                budgetPredictions,
+                spacecrafts,
+                distanceWeights,
+                30.0,
+                10000,
+                &restrictedOptimizer
+            );
+
+        bool restrictedPassed =
+            restrictedResult.budgetExceeded &&
+            restrictedResult.totalScheduledSupply == 0 &&
+            restrictedResult.totalRequiredSupply ==
+            normalResult.totalRequiredSupply &&
+            restrictedResult.remainingShortage ==
+            restrictedResult.totalRequiredSupply &&
+            restrictedResult.uncoveredShortages ==
+            restrictedResult.shortagesAnalyzed &&
+            restrictedOptimizer.getStatistics().exploredNodes <= 1;
+
+        cout << "\n--- Restricted Budget Test ---\n";
+
+        cout << "Required supply: "
+            << restrictedResult.totalRequiredSupply << endl;
+
+        cout << "Scheduled supply: "
+            << restrictedResult.totalScheduledSupply << endl;
+
+        cout << "Remaining shortage: "
+            << restrictedResult.remainingShortage << endl;
+
+        cout << "Test: "
+            << (restrictedPassed ? "PASSED" : "FAILED")
+            << endl;
+
+        restrictedOptimizer.displayStatistics();
+    }
+
+    // Validate incremental replanning under computational budgets
+    cout << "\n===== REPLANNING BUDGET TESTS =====\n";
+
+    {
+        Galaxy testGalaxy = galaxy;
+
+        RoutePlan testPlan;
+        testPlan.id = 0;
+        testPlan.source = 0;
+        testPlan.destination = 1;
+        testPlan.weights = distanceWeights;
+
+        testPlan.result = RoutePlanner::findOptimalRoute(
+            testGalaxy, 0, 1, distanceWeights
+        );
+
+        if (testPlan.result.found &&
+            !testPlan.result.routeIds.empty())
+        {
+            DynamicEvent testEvent;
+            testEvent.type = EventType::RouteBlocked;
+            testEvent.routeId = testPlan.result.routeIds.front();
+
+            testGalaxy.setRouteAvailability(
+                testEvent.routeId, false
+            );
+
+            for (int method = 0; method < 2; method++)
+            {
+                for (int restricted = 0; restricted < 2; restricted++)
+                {
+                    vector<RoutePlan> testPlans = { testPlan };
+
+                    IncrementalReplanner replanner;
+                    replanner.buildIndex(testPlans);
+
+                    ComputationalBudget budget;
+                    budget.maxExecutionTimeMs = 5000.0;
+                    budget.maxExploredNodes =
+                        restricted ? 1 : 1000;
+
+                    MetaOptimizer optimizer(budget);
+
+                    ReplanningStatistics stats;
+
+                    if (method == 0)
+                    {
+                        stats =
+                            IncrementalReplanner::replanAffectedRoutes(
+                                testGalaxy,
+                                testPlans,
+                                testEvent,
+                                &optimizer
+                            );
+                    }
+                    else
+                    {
+                        stats = replanner.replanIndexedRoutes(
+                            testGalaxy,
+                            testPlans,
+                            testEvent,
+                            nullptr,
+                            &optimizer
+                        );
+                    }
+
+                    bool passed;
+
+                    if (restricted)
+                    {
+                        passed =
+                            stats.budgetExceeded &&
+                            stats.pendingPlans == 1 &&
+                            stats.failedRoutes == 0 &&
+                            stats.replannedRoutes == 0 &&
+                            testPlans[0].result.routeIds ==
+                            testPlan.result.routeIds &&
+                            optimizer.getStatistics().exploredNodes <= 1;
+                    }
+                    else
+                    {
+                        passed =
+                            !stats.budgetExceeded &&
+                            stats.affectedPlans == 1 &&
+                            stats.pendingPlans == 0 &&
+                            stats.replannedRoutes +
+                            stats.failedRoutes == 1;
+                    }
+
+                    cout << "\nMethod: "
+                        << (method == 0 ? "Selective" : "Indexed")
+                        << endl;
+
+                    cout << "Budget: "
+                        << (restricted ? "Restricted" : "Normal")
+                        << endl;
+
+                    cout << "Affected plans: "
+                        << stats.affectedPlans << endl;
+
+                    cout << "Replanned routes: "
+                        << stats.replannedRoutes << endl;
+
+                    cout << "Failed routes: "
+                        << stats.failedRoutes << endl;
+
+                    cout << "Pending plans: "
+                        << stats.pendingPlans << endl;
+
+                    cout << "Test: "
+                        << (passed ? "PASSED" : "FAILED")
+                        << endl;
+
+                    optimizer.displayStatistics();
+                }
+            }
+        }
+        else
+        {
+            cout << "Replanning budget tests: FAILED - Invalid test path\n";
+        }
+    }
+
     cout << "\n===== INCREMENTAL RE-PLANNING =====\n";
 
     // Use a separate galaxy for testing
@@ -1768,7 +2129,7 @@ if (indexedStats.executionTime > 0)
 
     // Test synthetic dataset generation
     {
-        cout << "\n===== EXTREME DATASET TEST =====\n";
+        cout << "\n===== SMALL DATASET TEST =====\n";
 
         DatasetConfig config =
             DatasetGenerator::getConfiguration(
