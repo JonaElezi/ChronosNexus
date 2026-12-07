@@ -2450,7 +2450,7 @@ int main()
                     }
                 }
 
-                cout << "\n===== EXTREME DATASET BENCHMARK =====\n";
+                cout << "\n===== DATASET REPLANNING BENCHMARK =====\n";
 
                 cout << "Blocked route ID: "
                     << blockedRouteId << endl;
