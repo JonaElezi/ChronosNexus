@@ -26,6 +26,7 @@ struct ScheduleResult
     std::vector<MissionAssignment> assignments;
     std::vector<int> unscheduledMissions;
 
+    std::size_t spacecraftCandidatesEvaluated = 0;
     int scheduledCount = 0;
     int unscheduledCount = 0;
 

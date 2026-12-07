@@ -172,6 +172,7 @@ bool EventManager::applyEvent(
         Planet colony;
 
         colony.id = newPlanetId;
+        colony.locationType = LocationType::Colony;
         colony.name = "Colony_" + to_string(newPlanetId);
 
         // Initialize the newly discovered colony

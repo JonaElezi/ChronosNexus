@@ -125,6 +125,7 @@ ScheduleResult MissionScheduler::scheduleMissions(
         // Find the best available spacecraft
         for (int i = 0; i < spacecrafts.size(); i++)
         {
+            ++result.spacecraftCandidatesEvaluated;
             const Spacecraft& ship = spacecrafts[i];
 
             // Check the time budget during spacecraft selection

@@ -3,6 +3,9 @@
 #include <vector>
 #include "Resource.h"
 
+// All location types share the same graph vertex and resource model.
+enum class LocationType { Planet, Colony, SpaceStation };
+
 struct Planet
 {
     int id = 0;
@@ -19,4 +22,5 @@ struct Planet
     double strategicImportance = 0;
 
     std::vector<Resource> resources;
+    LocationType locationType = LocationType::Planet;
 };

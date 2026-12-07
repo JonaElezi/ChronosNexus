@@ -1556,6 +1556,7 @@ int main()
         )
         && eventTestGalaxy.getPlanetCount() == previousPlanetCount + 1
         && eventTestGalaxy.getPlanets().back().id == previousPlanetCount
+        && eventTestGalaxy.getPlanets().back().locationType == LocationType::Colony
         && eventTestGalaxy.getAdjacencyList().size() ==
         static_cast<size_t>(previousPlanetCount + 1);
 
@@ -2497,6 +2498,20 @@ int main()
     accumulateTravel(proactiveResult.schedule);
     const double programTimeMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - programStart).count();
+    // Verify that stations and colonies can participate in the same graph.
+    Galaxy locationTest;
+    Planet station; station.id = 0; station.name = "Station";
+    station.locationType = LocationType::SpaceStation;
+    Planet colony; colony.id = 1; colony.name = "Colony";
+    colony.locationType = LocationType::Colony;
+    locationTest.addPlanet(station); locationTest.addPlanet(colony);
+    Route connection; connection.id = 0; connection.from = 0; connection.to = 1;
+    connection.distance = 1; connection.reliability = 1; connection.available = true;
+    locationTest.addRoute(connection);
+    const auto locationPath = RoutePlanner::findOptimalRoute(locationTest, 0, 1, distanceWeights);
+    cout << "\nMixed location routing test: " << (locationPath.found &&
+        locationTest.getPlanets()[0].locationType == LocationType::SpaceStation &&
+        locationTest.getPlanets()[1].locationType == LocationType::Colony ? "PASSED" : "FAILED") << endl;
     cout << "\n===== FINAL PERFORMANCE SUMMARY =====\n";
     cout << "Scope: pre-event demo plan; benchmark and event test reported separately\n";
     cout << "Civilization score: " << civilizationResult.finalScore << endl;
@@ -2514,6 +2529,10 @@ int main()
     cout << "Estimated mean mission failure risk (%): " << 100.0 * civilizationMetrics.risk << endl;
     cout << "Shared-budget graph nodes explored: " << systemStats.exploredNodes << endl;
     cout << "Shared-budget search requests: " << systemStats.processedRequests << endl;
+    cout << "Regular scheduling spacecraft candidates inspected: "
+        << schedule.spacecraftCandidatesEvaluated << endl;
+    cout << "Proactive scheduling spacecraft candidates inspected: "
+        << proactiveResult.schedule.spacecraftCandidatesEvaluated << endl;
     cout << "Other candidate/state counts: not instrumented\n";
     if (benchmarkReductionAvailable)
         cout << "Benchmark node reduction (%), " << benchmarkQueries << " queries: " << benchmarkReduction << endl;

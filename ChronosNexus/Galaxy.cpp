@@ -58,7 +58,9 @@ void Galaxy::displayGalaxy() const
 
     for (const Planet& planet : planets)
     {
-        cout << "\nPlanet: " << planet.name << endl;
+        const char* type = planet.locationType == LocationType::Colony ? "Colony" :
+            planet.locationType == LocationType::SpaceStation ? "Space station" : "Planet";
+        cout << "\n" << type << ": " << planet.name << endl;
         cout << "Population: " << planet.population << endl;
 
         cout << "Connected routes:" << endl;
