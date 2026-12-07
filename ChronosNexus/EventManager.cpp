@@ -73,6 +73,88 @@ bool EventManager::applyEvent(
         return success;
     }
 
+    // Handle pirate attacks and increased route risk
+    case EventType::PirateAttack:
+    case EventType::RouteRiskIncrease:
+    {
+        bool success = galaxy.increaseRouteRisk(
+            event.routeId,
+            event.value
+        );
+
+        if (success)
+        {
+            cout << "\nRoute risk increased successfully!"
+                << endl;
+
+            cout << "Route ID: "
+                << event.routeId << endl;
+        }
+
+        return success;
+    }
+
+    // Handle resource production disruptions
+    case EventType::ResourceProductionDecrease:
+    {
+        bool success = galaxy.decreaseResourceProduction(
+            event.planetId,
+            event.resourceType,
+            event.value
+        );
+
+        if (success)
+        {
+            cout << "\nResource production decreased!"
+                << endl;
+
+            cout << "Planet ID: "
+                << event.planetId << endl;
+        }
+
+        return success;
+    }
+
+    // Handle population growth
+    case EventType::PopulationIncrease:
+    {
+        bool success = galaxy.increasePopulation(
+            event.planetId,
+            event.value
+        );
+
+        if (success)
+        {
+            cout << "\nPopulation increased!"
+                << endl;
+
+            cout << "Planet ID: "
+                << event.planetId << endl;
+        }
+
+        return success;
+    }
+
+    // Handle unavailable resources
+    case EventType::ResourceUnavailable:
+    {
+        bool success = galaxy.setResourceUnavailable(
+            event.planetId,
+            event.resourceType
+        );
+
+        if (success)
+        {
+            cout << "\nResource is now unavailable!"
+                << endl;
+
+            cout << "Planet ID: "
+                << event.planetId << endl;
+        }
+
+        return success;
+    }
+
     default:
         return false;
     }

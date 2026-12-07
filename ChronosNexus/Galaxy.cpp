@@ -2,6 +2,9 @@
 #include <iostream>
 #include <stdexcept>
 #include <cmath>
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 using namespace std;
 
@@ -139,5 +142,128 @@ bool Galaxy::reserveResource(
     }
 
     // Requested resource does not exist
+    return false;
+}
+// Increase route risk while keeping it within [0, 1]
+bool Galaxy::increaseRouteRisk(
+    int routeId, double amount)
+{
+    if (!std::isfinite(amount) || amount < 0)
+        return false;
+
+    for (auto& routes : adjacencyList)
+    {
+        for (auto& route : routes)
+        {
+            if (route.id == routeId)
+            {
+                route.risk =
+                    std::min(1.0, route.risk + amount);
+
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+// Reduce resource production by a given fraction
+bool Galaxy::decreaseResourceProduction(
+    int planetId,
+    ResourceType type,
+    double fraction)
+{
+    if (planetId < 0 ||
+        planetId >= getPlanetCount() ||
+        !std::isfinite(fraction) ||
+        fraction < 0 || fraction > 1)
+    {
+        return false;
+    }
+
+    for (auto& resource : planets[planetId].resources)
+    {
+        if (resource.type == type)
+        {
+            resource.productionRate *=
+                (1.0 - fraction);
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Increase population and proportional consumption
+bool Galaxy::increasePopulation(
+    int planetId, double fraction)
+{
+    if (planetId < 0 ||
+        planetId >= getPlanetCount() ||
+        !std::isfinite(fraction) ||
+        fraction < 0)
+    {
+        return false;
+    }
+
+    Planet& planet = planets[planetId];
+
+    using PopulationType = decltype(planet.population);
+
+    long double newPopulation =
+        static_cast<long double>(planet.population) *
+        (1.0L + fraction);
+
+    if (!std::isfinite(newPopulation) ||
+        newPopulation >
+        std::numeric_limits<PopulationType>::max())
+    {
+        return false;
+    }
+
+    for (const auto& resource : planet.resources)
+    {
+        if (!std::isfinite(
+            resource.consumptionRate * (1.0 + fraction)))
+        {
+            return false;
+        }
+    }
+
+    planet.population =
+        static_cast<PopulationType>(newPopulation);
+
+    for (auto& resource : planet.resources)
+    {
+        resource.consumptionRate *=
+            (1.0 + fraction);
+    }
+
+    return true;
+}
+
+// Remove available stock and stop local production
+bool Galaxy::setResourceUnavailable(
+    int planetId, ResourceType type)
+{
+    if (planetId < 0 ||
+        planetId >= getPlanetCount())
+    {
+        return false;
+    }
+
+    for (auto& resource : planets[planetId].resources)
+    {
+        if (resource.type == type)
+        {
+            resource.quantity = 0;
+            resource.productionRate = 0;
+
+            return true;
+        }
+    }
+
     return false;
 }

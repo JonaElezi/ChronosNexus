@@ -287,6 +287,200 @@ int main()
         predictionResult
     );
 
+    // Test advanced dynamic events on an independent galaxy
+    cout << "\n===== ADVANCED DYNAMIC EVENTS TEST =====\n";
+
+    Galaxy dynamicTestGalaxy = galaxy;
+    EventManager dynamicTestManager;
+
+    // Test 1: Pirate attack
+    DynamicEvent pirateEvent;
+    pirateEvent.id = 100;
+    pirateEvent.type = EventType::PirateAttack;
+    pirateEvent.routeId = 0;
+    pirateEvent.value = 0.30;
+    pirateEvent.description = "Pirate attack near Mars";
+
+    bool piratePassed =
+        dynamicTestManager.applyEvent(
+            dynamicTestGalaxy, pirateEvent);
+
+    // Test 2: Resource production decrease
+    DynamicEvent productionEvent;
+    productionEvent.id = 101;
+    productionEvent.type =
+        EventType::ResourceProductionDecrease;
+
+    productionEvent.planetId = 0;
+    productionEvent.resourceType = ResourceType::Food;
+    productionEvent.value = 0.50;
+
+    bool productionPassed =
+        dynamicTestManager.applyEvent(
+            dynamicTestGalaxy, productionEvent);
+
+    // Test 3: Population increase
+    DynamicEvent populationEvent;
+    populationEvent.id = 102;
+    populationEvent.type = EventType::PopulationIncrease;
+    populationEvent.planetId = 1;
+    populationEvent.value = 0.20;
+
+    bool populationPassed =
+        dynamicTestManager.applyEvent(
+            dynamicTestGalaxy, populationEvent);
+
+    // Test 4: Resource unavailable
+    DynamicEvent unavailableEvent;
+    unavailableEvent.id = 103;
+    unavailableEvent.type = EventType::ResourceUnavailable;
+    unavailableEvent.planetId = 2;
+    unavailableEvent.resourceType = ResourceType::Food;
+
+    bool unavailablePassed =
+        dynamicTestManager.applyEvent(
+            dynamicTestGalaxy, unavailableEvent);
+
+    // Verify actual changes
+    const auto& testPlanets =
+        dynamicTestGalaxy.getPlanets();
+
+    piratePassed = piratePassed &&
+        std::abs(dynamicTestGalaxy.getAdjacencyList()[0][0].risk
+            - 0.40) < 1e-9;
+
+    productionPassed = productionPassed &&
+        std::abs(testPlanets[0].resources[0].productionRate
+            - 50.0) < 1e-9;
+
+    populationPassed = populationPassed &&
+        testPlanets[1].population ==
+        static_cast<decltype(testPlanets[1].population)>(
+            galaxy.getPlanets()[1].population * 1.2L) &&
+        std::abs(testPlanets[1].resources[0].consumptionRate
+            - 96.0) < 1e-9;
+
+    unavailablePassed = unavailablePassed &&
+        testPlanets[2].resources[0].quantity == 0 &&
+        testPlanets[2].resources[0].productionRate == 0;
+
+    // Display validation results
+    cout << "\nPirate attack: "
+        << (piratePassed ? "PASSED" : "FAILED") << endl;
+
+    cout << "Production decrease: "
+        << (productionPassed ? "PASSED" : "FAILED") << endl;
+
+    cout << "Population increase: "
+        << (populationPassed ? "PASSED" : "FAILED") << endl;
+
+    cout << "Resource unavailable: "
+        << (unavailablePassed ? "PASSED" : "FAILED") << endl;
+
+    cout << "Overall event validation: "
+        << (piratePassed && productionPassed &&
+            populationPassed && unavailablePassed
+            ? "PASSED" : "FAILED") << endl;
+
+    // Recalculate shortages after dynamic events
+    PredictionResult dynamicPredictions =
+        ResourcePredictor::predictGalaxy(
+            dynamicTestGalaxy, 30.0);
+
+    ResourcePredictor::displayResults(
+        dynamicPredictions);
+
+    // Test incremental replanning after a route risk increase
+    cout << "\n===== RISK-BASED REPLANNING TEST =====\n";
+
+    Galaxy riskTestGalaxy = galaxy;
+
+    RouteWeights riskTestWeights;
+
+    riskTestWeights.distance = 1.0;
+    riskTestWeights.fuel = 0.0;
+    riskTestWeights.time = 0.0;
+    riskTestWeights.risk = 100.0;
+    riskTestWeights.reliability = 0.0;
+
+    RoutePlan riskPlan;
+    riskPlan.id = 1;
+    riskPlan.source = 0;
+    riskPlan.destination = 2;
+    riskPlan.weights = riskTestWeights;
+
+    riskPlan.result = RoutePlanner::findOptimalRoute(
+        riskTestGalaxy,
+        riskPlan.source,
+        riskPlan.destination,
+        riskPlan.weights
+    );
+
+    vector<RoutePlan> riskPlans = { riskPlan };
+
+    IncrementalReplanner riskReplanner;
+    riskReplanner.buildIndex(riskPlans);
+
+    // Increase the risk of the Earth-Mars route
+    DynamicEvent riskEvent;
+    riskEvent.id = 104;
+    riskEvent.type = EventType::RouteRiskIncrease;
+    riskEvent.routeId = 0;
+    riskEvent.value = 0.90;
+    riskEvent.description = "Critical route risk increase";
+
+    EventManager riskEventManager;
+
+    bool riskApplied = riskEventManager.applyEvent(
+        riskTestGalaxy,
+        riskEvent
+    );
+
+    ReplanningStatistics riskStats =
+        riskReplanner.replanIndexedRoutes(
+            riskTestGalaxy,
+            riskPlans,
+            riskEvent
+        );
+
+    // Compare against a fresh optimal route
+    PathResult expectedRiskRoute =
+        RoutePlanner::findOptimalRoute(
+            riskTestGalaxy,
+            0,
+            2,
+            riskTestWeights
+        );
+
+    bool riskReplanningPassed =
+        riskApplied &&
+        riskStats.affectedPlans == 1 &&
+        riskStats.replannedRoutes == 1 &&
+        riskPlans[0].result.found &&
+        expectedRiskRoute.found &&
+        riskPlans[0].result.routeIds !=
+        riskPlan.result.routeIds &&
+        std::abs(
+            riskPlans[0].result.totalCost -
+            expectedRiskRoute.totalCost
+        ) < 1e-9;
+
+    cout << "Original route cost: "
+        << riskPlan.result.totalCost << endl;
+
+    cout << "Updated route cost: "
+        << riskPlans[0].result.totalCost << endl;
+
+    cout << "Affected plans: "
+        << riskStats.affectedPlans << endl;
+
+    cout << "Replanned routes: "
+        << riskStats.replannedRoutes << endl;
+
+    cout << "Risk-based replanning: "
+        << (riskReplanningPassed ? "PASSED" : "FAILED")
+        << endl;
+
     // Create spacecrafts
     Spacecraft ship1;
     ship1.id = 0;

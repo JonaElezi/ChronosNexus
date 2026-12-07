@@ -16,6 +16,8 @@ bool IncrementalReplanner::isPathAffected(
     {
     case EventType::RouteBlocked:
     case EventType::WormholeCollapse:
+    case EventType::PirateAttack:
+    case EventType::RouteRiskIncrease:
 
         return find(
             path.routeIds.begin(),
@@ -141,7 +143,9 @@ IncrementalReplanner::replanIndexedRoutes(
 
     // Handle route-blocking events
     if (event.type == EventType::RouteBlocked ||
-        event.type == EventType::WormholeCollapse)
+        event.type == EventType::WormholeCollapse ||
+        event.type == EventType::PirateAttack ||
+        event.type == EventType::RouteRiskIncrease)
     {
         auto it = routeIndex.find(event.routeId);
 
