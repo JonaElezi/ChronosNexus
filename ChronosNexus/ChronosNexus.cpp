@@ -1215,6 +1215,180 @@ int main()
         bidirectionalOptimizer.displayStatistics();
     }
 
+    cout << "\n===== ADVANCED DYNAMIC EVENT TESTS =====\n";
+
+    // Use independent copies to preserve the original simulation
+    Galaxy eventTestGalaxy = galaxy;
+    vector<Spacecraft> eventTestShips = spacecrafts;
+    vector<Mission> eventTestMissions = missions;
+
+    EventManager advancedEventManager;
+
+    int passedEventTests = 0;
+    const int totalEventTests = 5;
+
+    // Test 1: Spacecraft destruction
+    DynamicEvent destructionEvent;
+
+    destructionEvent.id = 100;
+    destructionEvent.type = EventType::SpacecraftDestroyed;
+    destructionEvent.spacecraftId = eventTestShips.at(0).id;
+    destructionEvent.description = "Spacecraft destroyed";
+
+    bool destructionPassed =
+        advancedEventManager.applyEvent(
+            eventTestGalaxy,
+            destructionEvent,
+            eventTestShips,
+            eventTestMissions
+        )
+        && !eventTestShips.at(0).available
+        && eventTestShips.at(0).reliability == 0.0
+        && eventTestShips.at(0).currentFuel == 0.0;
+
+    if (destructionPassed)
+        passedEventTests++;
+
+    cout << "Spacecraft destruction test: "
+        << (destructionPassed ? "PASSED" : "FAILED")
+        << endl;
+
+    // Test 2: Spacecraft mechanical failure
+    DynamicEvent failureEvent;
+
+    failureEvent.id = 101;
+    failureEvent.type = EventType::SpacecraftFailure;
+    failureEvent.spacecraftId = eventTestShips.at(1).id;
+    failureEvent.description = "Mechanical failure";
+
+    bool failurePassed =
+        advancedEventManager.applyEvent(
+            eventTestGalaxy,
+            failureEvent,
+            eventTestShips,
+            eventTestMissions
+        )
+        && !eventTestShips.at(1).available;
+
+    if (failurePassed)
+        passedEventTests++;
+
+    cout << "Spacecraft failure test: "
+        << (failurePassed ? "PASSED" : "FAILED")
+        << endl;
+
+    // Test 3: Emergency resource request
+    DynamicEvent emergencyEvent;
+
+    emergencyEvent.id = 102;
+    emergencyEvent.type = EventType::EmergencyResourceRequest;
+    emergencyEvent.sourcePlanet = 0;
+    emergencyEvent.destinationPlanet = 1;
+    emergencyEvent.missionId = 20000;
+    emergencyEvent.resourceType = ResourceType::Medicine;
+    emergencyEvent.value = 100;
+    emergencyEvent.eventTime = 5.0;
+    emergencyEvent.description = "Emergency medicine request";
+
+    size_t previousMissionCount = eventTestMissions.size();
+
+    bool emergencyPassed =
+        advancedEventManager.applyEvent(
+            eventTestGalaxy,
+            emergencyEvent,
+            eventTestShips,
+            eventTestMissions
+        )
+        && eventTestMissions.size() == previousMissionCount + 1
+        && eventTestMissions.back().id == 20000
+        && eventTestMissions.back().priority == 100
+        && eventTestMissions.back().cargoAmount == 100
+        && eventTestMissions.back().deadline == 29.0
+        && eventTestMissions.back().cargoType == ResourceType::Medicine;
+
+    if (emergencyPassed)
+        passedEventTests++;
+
+    cout << "Emergency resource request test: "
+        << (emergencyPassed ? "PASSED" : "FAILED")
+        << endl;
+
+    // Test 4: New high-priority mission
+    DynamicEvent priorityEvent;
+
+    priorityEvent.id = 103;
+    priorityEvent.type = EventType::NewHighPriorityMission;
+    priorityEvent.sourcePlanet = 0;
+    priorityEvent.destinationPlanet = 2;
+    priorityEvent.missionId = 20001;
+    priorityEvent.resourceType = ResourceType::Food;
+    priorityEvent.value = 150;
+    priorityEvent.eventTime = 10.0;
+    priorityEvent.description = "Urgent supply mission";
+
+    previousMissionCount = eventTestMissions.size();
+
+    bool priorityPassed =
+        advancedEventManager.applyEvent(
+            eventTestGalaxy,
+            priorityEvent,
+            eventTestShips,
+            eventTestMissions
+        )
+        && eventTestMissions.size() == previousMissionCount + 1
+        && eventTestMissions.back().id == 20001
+        && eventTestMissions.back().priority == 90
+        && eventTestMissions.back().cargoAmount == 150
+        && eventTestMissions.back().deadline == 58.0;
+
+    if (priorityPassed)
+        passedEventTests++;
+
+    cout << "High-priority mission test: "
+        << (priorityPassed ? "PASSED" : "FAILED")
+        << endl;
+
+    // Test 5: Discovery of a new colony
+    int previousPlanetCount = eventTestGalaxy.getPlanetCount();
+
+    DynamicEvent colonyEvent;
+
+    colonyEvent.id = 104;
+    colonyEvent.type = EventType::NewColonyDiscovered;
+    colonyEvent.planetId = previousPlanetCount;
+    colonyEvent.description = "New colony discovered";
+
+    bool colonyPassed =
+        advancedEventManager.applyEvent(
+            eventTestGalaxy,
+            colonyEvent,
+            eventTestShips,
+            eventTestMissions
+        )
+        && eventTestGalaxy.getPlanetCount() == previousPlanetCount + 1
+        && eventTestGalaxy.getPlanets().back().id == previousPlanetCount
+        && eventTestGalaxy.getAdjacencyList().size() ==
+        static_cast<size_t>(previousPlanetCount + 1);
+
+    if (colonyPassed)
+        passedEventTests++;
+
+    cout << "New colony discovery test: "
+        << (colonyPassed ? "PASSED" : "FAILED")
+        << endl;
+
+    // Display final dynamic event test results
+    cout << "\n===== DYNAMIC EVENT TEST SUMMARY =====\n";
+
+    cout << "Passed tests: "
+        << passedEventTests << "/" << totalEventTests << endl;
+
+    cout << "Overall result: "
+        << (passedEventTests == totalEventTests
+            ? "ALL TESTS PASSED"
+            : "SOME TESTS FAILED")
+        << endl;
+
     cout << "\n===== INCREMENTAL RE-PLANNING =====\n";
 
     // Use a separate galaxy for testing

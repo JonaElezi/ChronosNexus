@@ -1,6 +1,7 @@
 #include "EventManager.h"
 #include <iostream>
 #include <algorithm>
+#include <cmath>
 
 using namespace std;
 
@@ -156,6 +157,50 @@ bool EventManager::applyEvent(
     }
 
     default:
+        // Handle the discovery of a new colony
+    case EventType::NewColonyDiscovered:
+    {
+        // Assign the next valid planet ID
+        int newPlanetId = galaxy.getPlanetCount();
+
+        if (event.planetId != -1 &&
+            event.planetId != newPlanetId)
+        {
+            return false;
+        }
+
+        Planet colony;
+
+        colony.id = newPlanetId;
+        colony.name = "Colony_" + to_string(newPlanetId);
+
+        // Initialize the newly discovered colony
+        colony.population = 0;
+        colony.technologyLevel = 0;
+        colony.defenseLevel = 0;
+        colony.strategicImportance = 1.0;
+
+        // Add the colony to the galaxy
+        galaxy.addPlanet(colony);
+
+        if (galaxy.getPlanetCount() != newPlanetId + 1)
+        {
+            return false;
+        }
+
+        cout << "\nNew colony discovered successfully!\n";
+
+        cout << "Colony ID: "
+            << colony.id << "\n";
+
+        cout << "Colony name: "
+            << colony.name << "\n";
+
+        cout << "Total planets: "
+            << galaxy.getPlanetCount() << "\n";
+
+        return true;
+    }
         return false;
     }
 }
@@ -191,4 +236,147 @@ void EventManager::printEvents() const
 
     cout << "Processed events: "
         << processedEvents << endl;
+}
+// Apply dynamic events affecting spacecraft and missions
+bool EventManager::applyEvent(
+    Galaxy& galaxy,
+    const DynamicEvent& event,
+    vector<Spacecraft>& spacecrafts,
+    vector<Mission>& missions)
+{
+    switch (event.type)
+    {
+    case EventType::SpacecraftDestroyed:
+    case EventType::SpacecraftFailure:
+    {
+        for (Spacecraft& ship : spacecrafts)
+        {
+            if (ship.id == event.spacecraftId)
+            {
+                ship.available = false;
+
+                if (event.type ==
+                    EventType::SpacecraftDestroyed)
+                {
+                    ship.reliability = 0.0;
+                    ship.currentFuel = 0.0;
+                }
+
+                cout << "\nSpacecraft is unavailable!\n";
+                cout << "Spacecraft ID: "
+                    << ship.id << "\n";
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+        // Handle emergency resource requests and urgent missions
+    case EventType::EmergencyResourceRequest:
+    case EventType::NewHighPriorityMission:
+    {
+        // Validate mission data
+        int planetCount = galaxy.getPlanetCount();
+
+        if (event.sourcePlanet < 0 ||
+            event.sourcePlanet >= planetCount ||
+            event.destinationPlanet < 0 ||
+            event.destinationPlanet >= planetCount ||
+            event.sourcePlanet == event.destinationPlanet ||
+            event.missionId < 0 ||
+            !isfinite(event.value) ||
+            event.value <= 0)
+        {
+            return false;
+        }
+
+        // Prevent duplicate mission IDs
+        for (const Mission& existingMission : missions)
+        {
+            if (existingMission.id == event.missionId)
+            {
+                return false;
+            }
+        }
+
+        Mission mission;
+
+        mission.id = event.missionId;
+        mission.origin = event.sourcePlanet;
+        mission.destination = event.destinationPlanet;
+
+        mission.cargoType = event.resourceType;
+        mission.cargoAmount = event.value;
+
+        mission.minimumReliability = 0.8;
+        mission.importance = 10.0;
+
+        if (event.type ==
+            EventType::EmergencyResourceRequest)
+        {
+            mission.name = "Emergency Resource Delivery";
+            mission.priority = 100;
+            mission.deadline = event.eventTime + 24.0;
+        }
+        else
+        {
+            mission.name = "High Priority Mission";
+            mission.priority = 90;
+            mission.deadline = event.eventTime + 48.0;
+        }
+
+        missions.push_back(mission);
+
+        cout << "\nUrgent mission created successfully!\n";
+
+        cout << "Mission ID: "
+            << mission.id << "\n";
+
+        cout << "Mission name: "
+            << mission.name << "\n";
+
+        cout << "Priority: "
+            << mission.priority << "\n";
+
+        cout << "Cargo amount: "
+            << mission.cargoAmount << "\n";
+
+        return true;
+    }
+
+    default:
+        return applyEvent(galaxy, event);
+    }
+}
+
+// Process events affecting the civilization
+void EventManager::processEvents(
+    Galaxy& galaxy,
+    vector<Spacecraft>& spacecrafts,
+    vector<Mission>& missions,
+    double currentTime)
+{
+    auto it = events.begin();
+
+    while (it != events.end())
+    {
+        if (it->eventTime > currentTime)
+            break;
+
+        if (applyEvent(
+            galaxy,
+            *it,
+            spacecrafts,
+            missions))
+        {
+            processedEvents++;
+            it = events.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
 }
